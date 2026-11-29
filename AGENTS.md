@@ -70,7 +70,8 @@ add one there when you change logic that can run without the board.
 - Libraries are in `All_in_One/src` (ArduinoJson 7.4.3, MultiButton 1.3.0,
   PubSubClient 2.8, Rdm6300 2.0.0, SSLClient 1.6.11, TinyGSM 0.12.0). Includes
   use `"src/<Lib>/..."`. To upgrade, run `tools/vendor-libraries.sh`, which
-  also re-applies our one patch (below) and fails if it no longer fits.
+  also re-applies our three SSLClient patches (below) and fails if one no
+  longer fits.
 - Verification: host tests pass, every configuration builds, then a board
   test with serial output against the staging server (`SERVER_STAGING`,
   `vms-new.headless.ltd`, `/dev` topics). The VMS repo's integration tests
@@ -149,18 +150,30 @@ free. The boot log prints free heap before/after the display and TLS.
 
 ## TLS
 
-- BearSSL via SSLClient over the GSM or Wi-Fi client. Its 2 KB buffer works
-  because the broker honours the TLS "max fragment length" extension
+- BearSSL via SSLClient over the GSM or Wi-Fi client. Its 2 KB buffer is
+  split into receive (1451 bytes) and send (597 bytes), so TLS records are
+  512 bytes; the broker honours the "max fragment length" extension
   (checked: 512 and 2048 accepted).
 - Trust anchors: our main and backup CA (valid 2020-2050). The broker
   certificate is valid 2020-2045. BearSSL checks certificate dates against
   the **build date** (no clock on the board): any build from 2020 on works
   until 2045. When the broker certificate is renewed, keep a start date in
   the past (iot-mqtt `scripts/make-ca.sh` does).
-- **Our patch to SSLClient** (`tools/vendor-libraries.sh`): the TLS random
-  generator is seeded from the ESP32 hardware RNG. Upstream reads an analog
-  pin; the firmware used to pass A5 = GPIO 33, the column-6 motor pin.
-  Never pass a pin that's in use.
+- **Our patches to SSLClient** (`tools/vendor-libraries.sh`, each explained
+  there):
+  - the TLS random generator is seeded from the ESP32 hardware RNG. Upstream
+    reads an analog pin; the firmware used to pass A5 = GPIO 33, the column-6
+    motor pin. Never pass a pin that's in use.
+  - full duplex with separate receive and send buffers. With one shared
+    buffer, sending (every MQTT acknowledgement) threw away received data
+    that was still unread. BearSSL's own split overlaps the halves at 2 KB.
+  - no `flush()` after sending a record: on the ESP32 `WiFiClient::flush()`
+    discards received data. Together these broke the connection ("invalid
+    padding, or the record MAC is not correct") whenever the broker sent
+    while the machine sent, worst after a reconnect, when queued messages
+    arrive at once: the machine then stayed stuck reconnecting.
+  - Test: send a burst of QoS 1 messages to a staging machine, while it is
+    connected and while it reboots (queued); all must arrive.
 
 ## Pins
 

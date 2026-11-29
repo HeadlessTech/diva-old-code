@@ -101,5 +101,63 @@ open(p, "w").write(s)
 print("  SSLClient     patched: TLS seeded from the ESP32 hardware RNG")
 PY
 
+# Patch: run the TLS engine full duplex, with separate receive and send
+# buffers. With its 2 KB buffer SSLClient used one buffer for both directions,
+# so sending while received data was still unread made it throw that data away
+# ("Discarded unread data to favor a write operation") and could corrupt the
+# record being received. MQTT acknowledges every QoS 1 message it receives, so
+# a burst of queued messages (e.g. after a reconnect) lost messages or broke the
+# connection, again on every reconnect. BearSSL's own full-duplex split
+# (br_ssl_engine_set_buffer with bidi) overlaps the two buffers when the buffer
+# is this small, so the split is made here: receive 1451 bytes (a 512-byte
+# record + 325 overhead fits), send 597 (512 + 85). BearSSL then negotiates
+# 512-byte records. Same 2 KB, no extra memory.
+python3 - "$DEST/SSLClient/SSLClient.cpp" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = ("    // check if the buffer size is half or full duplex\n"
+       "    constexpr auto duplex = sizeof m_iobuf <= BR_SSL_BUFSIZE_MONO ? 0 : 1;\n"
+       "    br_ssl_engine_set_buffer(&m_sslctx.eng, m_iobuf, sizeof m_iobuf, duplex);\n")
+new = ("    // Diva patch (tools/vendor-libraries.sh): full duplex, with separate\n"
+       "    // receive and send buffers, so sending (e.g. an MQTT acknowledgement)\n"
+       "    // never discards or overwrites received data that is still unread.\n"
+       "    // br_ssl_engine_set_buffer(..., 1) would overlap them at this size.\n"
+       "    constexpr size_t out_len = 512 + 85;  // 512-byte records + overhead\n"
+       "    static_assert(sizeof m_iobuf >= out_len + 512 + 325, \"m_iobuf too small\");\n"
+       "    br_ssl_engine_set_buffers_bidi(&m_sslctx.eng,\n"
+       "        m_iobuf, sizeof m_iobuf - out_len,\n"
+       "        m_iobuf + sizeof m_iobuf - out_len, out_len);\n")
+assert s.count(old) == 1, "SSLClient.cpp changed upstream: review the duplex patch"
+s = s.replace(old, new)
+open(p, "w").write(s)
+print("  SSLClient     patched: TLS engine full duplex, separate buffers")
+PY
+
+# Patch: don't flush the network client after sending a TLS record. On the
+# ESP32, WiFiClient::flush() does not wait for sending: it marks all received
+# data as read, i.e. throws it away. SSLClient called it after every record it
+# sent, so TLS data the broker had already sent was lost whenever the machine
+# sent something at that moment (an MQTT acknowledgement, its status, a
+# subscribe). The next record then failed to decrypt ("invalid padding, or the
+# record MAC is not correct") and the connection dropped; worst right after a
+# reconnect, when the broker delivers the queued messages at once. WiFi writes
+# go out at once and TinyGSM's flush() only waits for sending, so nothing needs
+# the call. The flush() in stop() stays (discarding while closing is right).
+python3 - "$DEST/SSLClient/SSLClient.cpp" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = ("            wlen = get_arduino_client().write(buf, len);\n"
+       "            get_arduino_client().flush();\n")
+new = ("            wlen = get_arduino_client().write(buf, len);\n"
+       "            // Diva patch (tools/vendor-libraries.sh): no flush() here; on the\n"
+       "            // ESP32 WiFiClient::flush() discards received data that is unread.\n")
+assert s.count(old) == 1, "SSLClient.cpp changed upstream: review the flush patch"
+s = s.replace(old, new)
+open(p, "w").write(s)
+print("  SSLClient     patched: no flush() after sending a record")
+PY
+
 echo "Copied into $DEST:"
 sed 1d "$DEST/VERSIONS.txt"

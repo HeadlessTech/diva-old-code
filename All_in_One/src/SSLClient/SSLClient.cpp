@@ -44,9 +44,15 @@ SSLClient::SSLClient(   Client& client,
     br_client_init_TLS12_only(&m_sslctx, &m_x509ctx, trust_anchors, trust_anchors_num);
     // comment the above line and uncomment the line below if you're having trouble connecting over SSL
     // br_ssl_client_init_full(&m_sslctx, &m_x509ctx, m_trust_anchors, m_trust_anchors_num);
-    // check if the buffer size is half or full duplex
-    constexpr auto duplex = sizeof m_iobuf <= BR_SSL_BUFSIZE_MONO ? 0 : 1;
-    br_ssl_engine_set_buffer(&m_sslctx.eng, m_iobuf, sizeof m_iobuf, duplex);
+    // Diva patch (tools/vendor-libraries.sh): full duplex, with separate
+    // receive and send buffers, so sending (e.g. an MQTT acknowledgement)
+    // never discards or overwrites received data that is still unread.
+    // br_ssl_engine_set_buffer(..., 1) would overlap them at this size.
+    constexpr size_t out_len = 512 + 85;  // 512-byte records + overhead
+    static_assert(sizeof m_iobuf >= out_len + 512 + 325, "m_iobuf too small");
+    br_ssl_engine_set_buffers_bidi(&m_sslctx.eng,
+        m_iobuf, sizeof m_iobuf - out_len,
+        m_iobuf + sizeof m_iobuf - out_len, out_len);
 }
 
 /* see SSLClient.h*/
@@ -484,7 +490,8 @@ unsigned SSLClient::m_update_engine() {
 
             buf = br_ssl_engine_sendrec_buf(&m_sslctx.eng, &len);
             wlen = get_arduino_client().write(buf, len);
-            get_arduino_client().flush();
+            // Diva patch (tools/vendor-libraries.sh): no flush() here; on the
+            // ESP32 WiFiClient::flush() discards received data that is unread.
             if (wlen <= 0) {
                 // if the arduino client encountered an error
                 if (get_arduino_client().getWriteError() || !get_arduino_client().connected()) {
