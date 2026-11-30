@@ -159,5 +159,40 @@ open(p, "w").write(s)
 print("  SSLClient     patched: no flush() after sending a record")
 PY
 
+# Patch: accept a new card only when two card packets in a row carry it. The
+# RDM6300 sends a packet about every 65 ms while a card is near, so this adds
+# about 65 ms. A board test read card 12726437 once as 12726272 with a valid
+# checksum; a single bad packet like that is now ignored. Packets of the card
+# already being read are taken as before.
+python3 - "$DEST/Rdm6300" <<'PY'
+import sys
+d = sys.argv[1]
+p = d + "/rdm6300.cpp"
+s = open(p).read()
+old = ("\t/* if a new tag appears- return it */\n"
+       "\tif (tag_id) {\n"
+       "\t\t_tag_id = tag_id;\n")
+new = ("\t/* if a new tag appears- return it */\n"
+       "\tif (tag_id) {\n"
+       "\t\t/* Diva patch (tools/vendor-libraries.sh): a card other than the one\n"
+       "\t\t * being read counts only once two packets in a row carry it, so a\n"
+       "\t\t * rare bad packet that passes the checksum is ignored. */\n"
+       "\t\tif (tag_id != _tag_id && tag_id != _candidate_tag_id) {\n"
+       "\t\t\t_candidate_tag_id = tag_id;\n"
+       "\t\t\treturn;\n"
+       "\t\t}\n"
+       "\t\t_candidate_tag_id = 0;\n"
+       "\t\t_tag_id = tag_id;\n")
+assert s.count(old) == 1, "rdm6300.cpp changed upstream: review the two-packet patch"
+open(p, "w").write(s.replace(old, new))
+p = d + "/rdm6300.h"
+s = open(p).read()
+old = "\t\tuint32_t _tag_id = 0;\n"
+new = old + "\t\tuint32_t _candidate_tag_id = 0;  // Diva patch, see _update()\n"
+assert s.count(old) == 1, "rdm6300.h changed upstream: review the two-packet patch"
+open(p, "w").write(s.replace(old, new))
+print("  Rdm6300       patched: a new card needs two packets in a row")
+PY
+
 echo "Copied into $DEST:"
 sed 1d "$DEST/VERSIONS.txt"

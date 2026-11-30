@@ -63,6 +63,7 @@ class Rdm6300
 #endif
 		Stream *_stream = NULL;
 		uint32_t _tag_id = 0;
+		uint32_t _candidate_tag_id = 0;  // Diva patch, see _update()
 		uint32_t _new_tag_id = 0;
 		uint32_t _last_tag_id = 0;
 		uint32_t _last_tag_ms = 0;

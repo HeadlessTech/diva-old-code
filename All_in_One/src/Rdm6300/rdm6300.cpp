@@ -103,6 +103,14 @@ void Rdm6300::_update(void)
 
 	/* if a new tag appears- return it */
 	if (tag_id) {
+		/* Diva patch (tools/vendor-libraries.sh): a card other than the one
+		 * being read counts only once two packets in a row carry it, so a
+		 * rare bad packet that passes the checksum is ignored. */
+		if (tag_id != _tag_id && tag_id != _candidate_tag_id) {
+			_candidate_tag_id = tag_id;
+			return;
+		}
+		_candidate_tag_id = 0;
 		_tag_id = tag_id;
 		if (_last_tag_id != tag_id) {
 			_last_tag_id = tag_id;

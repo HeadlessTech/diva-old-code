@@ -41,13 +41,17 @@ constexpr int motorLimitSwitches[4] = {
 #if IS_TWO_GROUP
 
 // NORMAL dispense: single motor, single limit switch (with timeout)
-void dispenseNormal(int m, int l) {
+// Returns whether the turn completed: the limit switch had left its position
+// at the first check and was reached again before the timeout. Reporting only:
+// the motor is driven exactly as before.
+bool dispenseNormal(int m, int l) {
   digitalWrite(m, HIGH);
   Serial.printf("Motor Pin: %d\nLimit switch: %d\n", m, l);
 
   delay(1000U); // wait for motor to get out of rotation sensor first
 
   int h = digitalRead(l);
+  const bool leftSwitch = (h == LOW);  // reporting only
   uint32_t dispenseStartMillis = millis();
 
   while (h == LOW && millis() - dispenseStartMillis < 10000U) {
@@ -63,10 +67,12 @@ void dispenseNormal(int m, int l) {
   // timeout safety
   digitalWrite(m, LOW);
   Serial.println("");
+  return leftSwitch && h != LOW;
 }
 
 // LARGE dispense: dual motor, dual limit switch (with timeout)
-void dispenseLarge(int m1, int m2, int l1, int l2) {
+// Returns whether both turns completed (see dispenseNormal). Reporting only.
+bool dispenseLarge(int m1, int m2, int l1, int l2) {
   digitalWrite(m1, HIGH);
   digitalWrite(m2, HIGH);
   delay(1000); // wait for motors to get out of rotation sensor first
@@ -75,6 +81,7 @@ void dispenseLarge(int m1, int m2, int l1, int l2) {
 
   int h0 = digitalRead(l1);
   int h1 = digitalRead(l2);
+  const bool leftSwitches = (h0 == LOW && h1 == LOW);  // reporting only
   uint32_t dispenseStartMillis = millis();
 
   while ((h0 == LOW || h1 == LOW) && (millis() - dispenseStartMillis < 10000U)) {
@@ -98,27 +105,34 @@ void dispenseLarge(int m1, int m2, int l1, int l2) {
   digitalWrite(m1, LOW);
   digitalWrite(m2, LOW);
   Serial.println("");
+  return leftSwitches && h0 != LOW && h1 != LOW;
 }
 
-void dispenseProcess(int col) {
+// Returns whether the column's turn completed (reporting only).
+bool dispenseProcess(int col) {
   Serial.println("Dispensing... ");
+  bool ok = false;
   // 160-cap dual-group machine: cols 1-2 are LARGE (dual motor), cols 3-6 are NORMAL (single motor)
   switch (col) {
-  case 1: dispenseLarge(motorPins[0], motorPins[1], motorLimitSwitches[0], motorLimitSwitches[1]); break;
-  case 2: dispenseLarge(motorPins[2], motorPins[3], motorLimitSwitches[2], motorLimitSwitches[3]); break;
-  case 3: dispenseNormal(motorPins[4], motorLimitSwitches[4]); break;
-  case 4: pinMode(motorPins[5], OUTPUT); dispenseNormal(motorPins[5], motorLimitSwitches[4]); break;  // shares limit5 with col 3
-  case 5: dispenseNormal(motorPins[6], motorLimitSwitches[5]); break;
-  case 6: dispenseNormal(motorPins[7], motorLimitSwitches[5]); break;  // shares limit6 with col 5
+  case 1: ok = dispenseLarge(motorPins[0], motorPins[1], motorLimitSwitches[0], motorLimitSwitches[1]); break;
+  case 2: ok = dispenseLarge(motorPins[2], motorPins[3], motorLimitSwitches[2], motorLimitSwitches[3]); break;
+  case 3: ok = dispenseNormal(motorPins[4], motorLimitSwitches[4]); break;
+  case 4: pinMode(motorPins[5], OUTPUT); ok = dispenseNormal(motorPins[5], motorLimitSwitches[4]); break;  // shares limit5 with col 3
+  case 5: ok = dispenseNormal(motorPins[6], motorLimitSwitches[5]); break;
+  case 6: ok = dispenseNormal(motorPins[7], motorLimitSwitches[5]); break;  // shares limit6 with col 5
   default: break;
   }
 
-  Serial.println("Dispense Done!");
+  Serial.println(ok ? "Dispense Done!" : "Dispense FAILED: the limit switch did not show a full turn");
+  return ok;
 }
 
 #else  // standard machines
 
-void runMotorSpring(int motorPin, int limitSwitch) {  // spring-type dispense chamber
+// Returns whether the turn completed: the limit switch had left its position at
+// the first check and was reached again before the timeout. Reporting only:
+// the motor is driven exactly as before.
+bool runMotorSpring(int motorPin, int limitSwitch) {  // spring-type dispense chamber
   delay(20U);
   digitalWrite(motorPin, HIGH);
   // Wait for the motor to start turning before polling the limit switch.
@@ -129,6 +143,7 @@ void runMotorSpring(int motorPin, int limitSwitch) {  // spring-type dispense ch
 
   int h = digitalRead(limitSwitch);
   Serial.println(h);
+  const bool leftSwitch = (h == LOW);  // reporting only
 
   // Safety timeout: if the limit switch never triggers within 8 s, force-stop the motor.
   static const unsigned long MOTOR_TIMEOUT_MS = 8000UL;
@@ -156,43 +171,47 @@ void runMotorSpring(int motorPin, int limitSwitch) {  // spring-type dispense ch
     Serial.print(motorPin);
     Serial.println(" stop");
   }
+  return leftSwitch && !timedOut;
 }
 
-void dispenseProcess(int col) {
+// Returns whether the column's turn completed (reporting only).
+bool dispenseProcess(int col) {
   Serial.println("Dispensing... ");
+  bool ok = false;
   switch (col) {
     case 1:
-      runMotorSpring(motorPins[0], motorLimitSwitches[0]);
+      ok = runMotorSpring(motorPins[0], motorLimitSwitches[0]);
       break;
     case 2:
-      runMotorSpring(motorPins[1], MACHINE_SIZE <= 60 ? motorLimitSwitches[1] : motorLimitSwitches[0]);
+      ok = runMotorSpring(motorPins[1], MACHINE_SIZE <= 60 ? motorLimitSwitches[1] : motorLimitSwitches[0]);
       break;
     case 3:
-      runMotorSpring(motorPins[2], MACHINE_SIZE <= 60 ? motorLimitSwitches[2] : motorLimitSwitches[1]);
+      ok = runMotorSpring(motorPins[2], MACHINE_SIZE <= 60 ? motorLimitSwitches[2] : motorLimitSwitches[1]);
       break;
     case 4:
-      runMotorSpring(motorPins[3], motorLimitSwitches[1]);
+      ok = runMotorSpring(motorPins[3], motorLimitSwitches[1]);
       break;
     case 5:
-      runMotorSpring(motorPins[4], motorLimitSwitches[2]);
+      ok = runMotorSpring(motorPins[4], motorLimitSwitches[2]);
       break;
     case 6:
       // GPIO 33 was switched to an analog input before every TLS connection
       // (SSLClient read it as A5 for randomness; fixed, see SSL.h). Setting
       // OUTPUT again before driving it is kept as a harmless safeguard.
       pinMode(motorPins[5], OUTPUT);
-      runMotorSpring(motorPins[5], motorLimitSwitches[2]);
+      ok = runMotorSpring(motorPins[5], motorLimitSwitches[2]);
       break;
     case 7:
-      runMotorSpring(motorPins[6], motorLimitSwitches[3]);
+      ok = runMotorSpring(motorPins[6], motorLimitSwitches[3]);
       break;
     case 8:
-      runMotorSpring(motorPins[7], motorLimitSwitches[3]);
+      ok = runMotorSpring(motorPins[7], motorLimitSwitches[3]);
       break;
     default:
       break;
   }
-  Serial.println("Dispense Done!");
+  Serial.println(ok ? "Dispense Done!" : "Dispense FAILED: the limit switch did not show a full turn");
+  return ok;
 }
 
 #endif  // IS_TWO_GROUP

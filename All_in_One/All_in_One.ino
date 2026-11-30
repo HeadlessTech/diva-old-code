@@ -35,6 +35,19 @@ unsigned long lastRfidTime = 0;
 // card cannot re-trigger immediately after a dispense or after reconnect.
 const unsigned long RFID_DEBOUNCE_MS = 5000;
 
+// Same-card cool-down: after a card dispense, that card is ignored for this
+// long, so tapping on (the user thinks it didn't work) doesn't give another
+// pad and take more points. Other cards are not affected.
+const unsigned long CARD_COOLDOWN_MS = 15000;
+uint32_t cooldownTag = 0;
+unsigned long cooldownStartedAt = 0;
+
+bool isCardCoolingDown(uint32_t tag, unsigned long now) {
+  if (tag != cooldownTag || now - cooldownStartedAt >= CARD_COOLDOWN_MS) return false;
+  Serial.println("Same card again right after its dispense: ignored (cool-down)");
+  return true;
+}
+
 static bool pongPending = false; // toggled by onMQTT handler
 
 #if IS_TWO_GROUP
@@ -162,6 +175,12 @@ void checkPushButton() {
     if (isOk) {
       turnOnCashAcceptor();
     }
+#if defined(HAS_RFID_MODULE)
+    // The reader keeps card taps while the cash screens are up (up to 15 s +
+    // 50 s); without this a card tapped then would start a dispense
+    // afterwards. Drop them: the user taps again to use the card.
+    flushRfidReader();
+#endif
   }
 #endif
 }
@@ -306,6 +325,8 @@ void setup() {
   
 #if defined(HAS_RFID_MODULE)
   setRfidResetCallback([]() { lastRfidTag = 0; lastRfidTime = millis(); });
+  // lastRfidTag is still the card that asked for the dispense at this point
+  setCardCooldownCallback([]() { cooldownTag = lastRfidTag; cooldownStartedAt = millis(); });
   // make internal reader debounce match our constant (ms)
   rdm6300.set_tag_timeout(RFID_DEBOUNCE_MS);
   Serial.println("RFID listener started");
@@ -439,8 +460,9 @@ void loopTwoGroup() {
         unsigned long currentTime = millis();
 
         // Only process if it's a different tag or enough time has passed
-        if (currentTag != lastRfidTag ||
-          (currentTime - lastRfidTime) > RFID_DEBOUNCE_MS) {
+        if (!isCardCoolingDown(currentTag, currentTime) &&
+          (currentTag != lastRfidTag ||
+          (currentTime - lastRfidTime) > RFID_DEBOUNCE_MS)) {
           
           showImage(rfidProcessing_t);
           String rfid = String(currentTag);
@@ -582,8 +604,9 @@ void loopStandard() {
           unsigned long currentTime = millis();
 
           // Only process if it's a different tag or enough time has passed
-          if (currentTag != lastRfidTag ||
-            (currentTime - lastRfidTime) > RFID_DEBOUNCE_MS) {
+          if (!isCardCoolingDown(currentTag, currentTime) &&
+            (currentTag != lastRfidTag ||
+            (currentTime - lastRfidTime) > RFID_DEBOUNCE_MS)) {
 
             showImage(rfidProcessing_t);
             String rfid = String(currentTag);

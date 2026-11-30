@@ -70,8 +70,8 @@ add one there when you change logic that can run without the board.
 - Libraries are in `All_in_One/src` (ArduinoJson 7.4.3, MultiButton 1.3.0,
   PubSubClient 2.8, Rdm6300 2.0.0, SSLClient 1.6.11, TinyGSM 0.12.0). Includes
   use `"src/<Lib>/..."`. To upgrade, run `tools/vendor-libraries.sh`, which
-  also re-applies our three SSLClient patches (below) and fails if one no
-  longer fits.
+  also re-applies our patches (three to SSLClient, below, and one to
+  Rdm6300) and fails if one no longer fits.
 - Verification: host tests pass, every configuration builds, then a board
   test with serial output against the staging server (`SERVER_STAGING`,
   `vms-new.headless.ltd`, `/dev` topics). The VMS repo's integration tests
@@ -118,6 +118,19 @@ Dispense statuses: 200 dispense, 400 unauthorized, 402 card blocked,
   `handleDispenseResponse()` saves the number first (NVS ring of 100), runs
   the motors, then confirms with `{"info":"sync","dispenseNo":N}`. A number
   already in the history is ignored, so redeliveries never dispense twice.
+- **Motor fault:** a dispense is confirmed only if every motor turn completed:
+  the limit switch had left its rest position at the first check and was
+  reached again before the timeout. Otherwise the machine shows "something
+  went wrong" and sends a plain sync; the dispense stays unconfirmed (VMS
+  deducts no points or stock and refunds bKash). This only reads what the
+  motor routines already read. **Never change the motor timing** (delays,
+  polling, timeouts, pin order): it is calibrated to the spring shape, and a
+  change can cause stuck or double dispenses.
+- **Card reader:** a new card counts only after two packets in a row (our
+  Rdm6300 patch; a single bad packet once passed the checksum). After a card
+  dispense that card is ignored for 15 s (`CARD_COOLDOWN_MS`), other cards
+  aren't. Taps during a dispense or the cash screens are dropped
+  (`flushRfidReader()`).
 - **bKash:** the server sends the dispense command (`"type":"bkash"`) after
   payment; same handling.
 - **Two-group:** a button chooses BELT or PANTY (state `AWAITING_RFID`, 15 s),
@@ -204,8 +217,8 @@ free. The boot log prints free heap before/after the display and TLS.
 ## Open questions (hardware team)
 
 - Motor timeout: when a limit switch doesn't trigger in 8-10 s the motor is
-  stopped but the dispense is still confirmed to the server (points and stock
-  deducted, bKash not refunded). Is a timeout a jam (no product) or a switch
-  fault (product out)? Reporting it needs a VMS change.
+  stopped and the dispense is no longer confirmed (no charge). Is a timeout
+  usually a jam (no product) or a switch fault (product out, then given free
+  and the stock count is one too high)?
 - Cash: pulses per ten-taka note (the code dispenses at 25 pulses).
 - Two-group board: pull-up resistors on GPIO 34 and 35.
