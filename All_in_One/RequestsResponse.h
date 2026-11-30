@@ -12,6 +12,11 @@
 static void (*_rfidResetCallback)() = nullptr;
 inline void setRfidResetCallback(void (*fn)()) { _rfidResetCallback = fn; }
 
+// Callback registered by the main sketch to start the same-card cool-down
+// after a card dispense (see CARD_COOLDOWN_MS in All_in_One.ino).
+static void (*_cardCooldownCallback)() = nullptr;
+inline void setCardCooldownCallback(void (*fn)()) { _cardCooldownCallback = fn; }
+
 #if defined(HAS_RFID_MODULE)
 // C-belt: flush any RFID tag events the reader queued while we were busy
 // (dispensing / reconnecting), WITHOUT tearing down the HardwareSerial.
@@ -61,17 +66,21 @@ bool sendSyncRequest(bool isAcknowledgement) {
   return true;
 }
 
-bool sendDispenseRequest(const char* rfid) {
+// rfid: the card number, or nullptr for cash. sizeId: the group on a
+// two-group machine (SIZE_BELT / SIZE_PANTY), otherwise nullptr.
+// e.g. {"rfid":"4294967295","info":"dispense","size":"PANTY"} (56 chars)
+bool sendDispenseRequest(const char* rfid, const char* sizeId = nullptr) {
   // Run the MQTT loop briefly instead of blocking — keeps the SSL connection
   // alive and avoids the 1 s dead-window that triggered reconnects.
   mqtt.loop();
 
-  StaticJsonDocument<48> mqttDocToSend;
+  StaticJsonDocument<96> mqttDocToSend;
 
   if (rfid != nullptr) mqttDocToSend["rfid"] = rfid;
   mqttDocToSend["info"] = "dispense";
+  if (sizeId != nullptr) mqttDocToSend["size"] = sizeId;
 
-  char mqtt_buffer[48];
+  char mqtt_buffer[96];
 
   serializeJson(mqttDocToSend, mqtt_buffer);
 
@@ -126,6 +135,10 @@ void handleDispenseResponse(JsonDocument mqttDoc) {
         showImage(dispensing_t);
         delay(100U);
 
+        // A dispense is confirmed (and charged) only if every motor turn
+        // completed; see dispenseProcess(). Reporting only: the motors run as before.
+        bool allTurnsCompleted = true;
+
         // check if multiple columns are specified
         if (mqttDoc.containsKey("columns")) {
           JsonArray columns = mqttDoc["columns"];
@@ -138,7 +151,7 @@ void handleDispenseResponse(JsonDocument mqttDoc) {
             Serial.println(col);
             
             // set column for motor selection
-            dispenseProcess(col);
+            if (!dispenseProcess(col)) allTurnsCompleted = false;
             mqtt.loop();
 
             // Brief inter-dispense pause — keep MQTT alive throughout.
@@ -147,14 +160,30 @@ void handleDispenseResponse(JsonDocument mqttDoc) {
         } else {
           // single column dispense (existing logic)
           int column = mqttDoc["column"];
-          dispenseProcess(column);
+          if (!dispenseProcess(column)) allTurnsCompleted = false;
           mqtt.loop();
         }
-        showImage(collectProduct_t);
-        setGlobalState(GLOBAL_STATE::SYNC);
-        sendSyncRequest(true);
+        if (allTurnsCompleted) {
+          showImage(collectProduct_t);
+          setGlobalState(GLOBAL_STATE::SYNC);
+          sendSyncRequest(true);
+        } else {
+          // Not confirmed: the server keeps the dispense open (no points or
+          // stock deducted; bKash is refunded by the refund job), and its
+          // repeated command is ignored because the number is in the history.
+          Serial.println("Dispense not confirmed: motor fault");
+          showImage(somethingWentWrong_t);
+          setGlobalState(GLOBAL_STATE::SYNC);
+          sendSyncRequest(false);  // plain sync: stock count only
+          // ~3 s on screen together with the wait below, like the other errors
+          for (uint8_t i = 0; i < 4; i++) { mqtt.loop(); delay(250U); }
+        }
 
 #if defined(HAS_RFID_MODULE)
+        // The card that asked for this dispense is ignored for a while, so
+        // tapping on doesn't give another pad by accident (not for bKash).
+        if (type != "bkash" && _cardCooldownCallback) _cardCooldownCallback();
+
         // Flush any tags the reader buffered during the dispense (the motor run
         // can take a few seconds, during which the library wasn't being polled),
         // then reset the 5 s debounce so a card held throughout can't re-fire.
@@ -192,6 +221,17 @@ void handleDispenseResponse(JsonDocument mqttDoc) {
     case 404:
       Serial.println("Product not found");
       showImage(refill_t);
+      delay(3000U);
+      break;
+    case 405:
+      // There is no "not enough points" image; "limit crossed" is the
+      // closest message (reusing it costs no memory).
+      Serial.println("Not enough points");
+#if defined(HAS_RFID_MODULE)
+      showImage(rfidLimitCrossed_t);
+#else
+      showImage(somethingWentWrong_t);
+#endif
       delay(3000U);
       break;
     default:
@@ -232,6 +272,17 @@ void handleSyncResponse(const JsonDocument& mqttDoc) {
 
         int count = mqttDoc["count"].as<int>();
         globalData.hasStock = count >= 1;
+
+#if IS_TWO_GROUP
+        // Per-group stock: the server sends "stock" (by size ID) for machines
+        // with more than one size.
+        if (mqttDoc.containsKey("stock")) {
+          JsonObjectConst stockObj = mqttDoc["stock"].as<JsonObjectConst>();
+          sizeStock.belt  = stockObj[SIZE_BELT]  | (uint16_t)0;
+          sizeStock.panty = stockObj[SIZE_PANTY] | (uint16_t)0;
+          Serial.printf("Size stock - BELT: %u, PANTY: %u\n", sizeStock.belt, sizeStock.panty);
+        }
+#endif
 
         if (count <= 0) {
           setGlobalState(GLOBAL_STATE::EMPTY_STOCK);
