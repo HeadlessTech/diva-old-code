@@ -51,10 +51,13 @@ build() {  # name, config text
   local name=$1 dir out
   dir=$(prepare "$name" "$2")
   if out=$(arduino-cli compile --fqbn "$FQBN" --build-path "$WORK/$name/build" "$dir" 2>&1); then
-    local flash ram
+    local flash pct ram
     flash=$(echo "$out" | sed -nE 's/^Sketch uses ([0-9]+) bytes.*/\1/p')
+    pct=$(echo "$out" | sed -nE 's/^Sketch uses [0-9]+ bytes \(([0-9]+)%\).*/\1/p')
     ram=$(echo "$out" | sed -nE 's/^Global variables use ([0-9]+) bytes.*/\1/p')
-    ok "$(printf '%-22s flash %7s  static RAM %6s' "$name" "$flash" "$ram")"
+    ok "$(printf '%-24s flash %7s (%s%%)  static RAM %6s' "$name" "$flash" "$pct" "$ram")"
+    # a warning, not a failure: little room is left for new code in this build
+    if [ "${pct:-0}" -ge 95 ]; then echo "  WARN  $name uses ${pct}% of the app partition"; fi
   else
     bad "$name does not build:"
     echo "$out" | grep -E "error|Error" | head -5 | sed 's/^/        /'
@@ -82,6 +85,8 @@ if [ $QUICK = 0 ]; then
   build standard-40-cash-only "$(config BBCM40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 0 1 SERVER_PRODUCTION)"
   build standard-120-staging "$(config CAAB120 TYPE_STANDARD 120 NETWORK_GSM "" "" 1 1 1 SERVER_STAGING)"
   build standard-160-wifi "$(config UCEP02 TYPE_STANDARD 160 NETWORK_WIFI "Diva" "password" 1 1 0 SERVER_PRODUCTION)"
+  # the largest build: WiFi with card, bKash and cash
+  build standard-20-wifi-all "$(config BAIO20W TYPE_STANDARD 20 NETWORK_WIFI "Diva" "password" 1 1 1 SERVER_PRODUCTION)"
 fi
 
 echo "== config.h mistakes stop the build"
