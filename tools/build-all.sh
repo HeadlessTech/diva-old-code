@@ -87,6 +87,10 @@ if [ $QUICK = 0 ]; then
   build standard-160-wifi "$(config UCEP02 TYPE_STANDARD 160 NETWORK_WIFI "Diva" "password" 1 1 0 SERVER_PRODUCTION)"
   # the largest build: WiFi with card, bKash and cash
   build standard-20-wifi-all "$(config BAIO20W TYPE_STANDARD 20 NETWORK_WIFI "Diva" "password" 1 1 1 SERVER_PRODUCTION)"
+  # the remaining module combinations, so every start screen is built
+  build standard-40-card-cash "$(config BCC40 TYPE_STANDARD 40 NETWORK_GSM "" "" 1 0 1 SERVER_PRODUCTION)"
+  build standard-40-cash-bkash "$(config BCB40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 1 1 SERVER_PRODUCTION)"
+  build standard-40-bkash-only "$(config BBO40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 1 0 SERVER_PRODUCTION)"
 fi
 
 echo "== config.h mistakes stop the build"
