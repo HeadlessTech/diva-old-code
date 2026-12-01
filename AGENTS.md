@@ -74,8 +74,9 @@ add one there when you change logic that can run without the board.
   also re-applies our patches (three to SSLClient, below, and one to
   Rdm6300) and fails if one no longer fits.
 - Verification: host tests pass, every configuration builds, then a board
-  test with serial output against the staging server (`SERVER_STAGING`,
-  `vms-new.headless.ltd`, `/dev` topics). The VMS repo's integration tests
+  test with serial output against production with a test machine (e.g.
+  DEMO01 in "Office demo"; there is no staging server at the moment, and
+  nothing answers on the `/dev` topics). The VMS repo's integration tests
   play a machine with exactly this firmware's messages (its contract tests).
   Say in your summary what was built and tested and what still needs the board.
 
@@ -187,7 +188,7 @@ free. The boot log prints free heap before/after the display and TLS.
     padding, or the record MAC is not correct") whenever the broker sent
     while the machine sent, worst after a reconnect, when queued messages
     arrive at once: the machine then stayed stuck reconnecting.
-  - Test: send a burst of QoS 1 messages to a staging machine, while it is
+  - Test: send a burst of QoS 1 messages to a test machine, while it is
     connected and while it reboots (queued); all must arrive.
 
 ## Pins
