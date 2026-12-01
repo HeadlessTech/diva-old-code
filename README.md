@@ -15,17 +15,13 @@ deprecated (see its `DEPRECATED.md`).
 Everything that differs between machines is in **one file:
 `All_in_One/config.h`**. You never edit anything else.
 
-### One-time setup on the computer (Windows)
+### One-time setup on the computer
 
-1. Download **arduino-cli** for Windows
-   (https://arduino.github.io/arduino-cli/latest/installation/) and put
-   `arduino-cli.exe` next to `flash.bat` in this folder.
-2. If Windows doesn't show a COM port when the board is plugged in, install
-   the USB driver for the board's USB chip (CP210x or CH340).
-
-The first flash downloads the ESP32 board package (version 2.0.17), which
-takes a few minutes. Nothing else needs installing: the libraries are in
-`All_in_One/src`.
+1. Install the **Arduino IDE**, then the **ESP32 board package version
+   2.0.17** (Tools > Board > Boards Manager > "esp32" by Espressif > 2.0.17).
+   No libraries need installing: they are in `All_in_One/src`.
+2. If no port shows up when the board is plugged in, install the USB driver
+   for the board's USB chip (CP210x or CH340).
 
 ### For each machine
 
@@ -40,15 +36,11 @@ takes a few minutes. Nothing else needs installing: the libraries are in
    | `NETWORK` | `NETWORK_GSM` (SIM card) or `NETWORK_WIFI` |
    | `WIFI_SSID`, `WIFI_PASSWORD` | the site's Wi-Fi name and password (Wi-Fi only; `""` on GSM) |
    | `HAS_RFID`, `HAS_BKASH`, `HAS_CASH` | `1` if the machine has that payment, `0` if not |
-   | `SERVER` | `SERVER_PRODUCTION` for machines in the field |
 
-3. **Plug in the board** and run, in this folder:
-   ```
-   flash.bat COM5
-   ```
-   (`flash.bat` on its own lists the boards and their COM ports.)
-4. **Check the settings it shows** and press `Y`.
-5. **Watch the log that follows.** A good start looks like:
+3. **Flash:** open `All_in_One/All_in_One.ino`, choose board **ESP32 Dev
+   Module** (default options) and the port, and press Upload.
+4. **Watch the log** in the Serial Monitor (115200 baud). A good start looks
+   like:
    ```
    Firmware:      2.0.0 STD Nov 27 2026 10:15:00
    Machine ID:    JJMBRM160
@@ -56,8 +48,7 @@ takes a few minutes. Nothing else needs installing: the libraries are in
    MQTT broker Connected!
    Published status on topic: vms/JJMBRM160/status
    ```
-   The machine then shows as online in the dashboard. Close the window when
-   done.
+   The machine then shows as online in the dashboard.
 
 ### If the build stops with an error
 
@@ -72,7 +63,7 @@ names the setting:
 | `must be 20, 40, 60, 120 or 160` | `MACHINE_SIZE` |
 | `WIFI_SSID is empty` | Wi-Fi machine without a network name |
 | `TYPE_TWO_GROUP_160 can't have HAS_CASH 1` | the two-group machine has no cash acceptor |
-| `Install ESP32 board package 2.0.17` | Arduino IDE only: install that exact version |
+| `Install ESP32 board package 2.0.17` | install that exact board package version |
 
 ### If the machine doesn't connect
 
@@ -84,15 +75,7 @@ The log says why:
 - `MQTT connect failed, state -2`: the broker `iot-mqtt.headless.ltd`
   couldn't be reached, or the secure (TLS) connection failed.
 - Connected, but the dashboard shows nothing: the machine ID differs from
-  the dashboard, or `SERVER` is wrong.
-
-### Arduino IDE instead of flash.bat
-
-Install **ESP32 board package 2.0.17** (Tools > Board > Boards Manager >
-"esp32" by Espressif > 2.0.17). Open `All_in_One/All_in_One.ino`, edit the
-`config.h` tab, choose board **ESP32 Dev Module** (default options) and the
-port, and press Upload. Open the Serial Monitor at 115200 baud to see the
-log. No libraries need installing.
+  the dashboard.
 
 ## Testing (software team)
 
@@ -101,8 +84,7 @@ log. No libraries need installing.
   mistakes are rejected. Run both before every commit; GitHub Actions runs
   them on every PR.
 - `tools/build.sh -p <port> -m` builds, flashes and shows the log (macOS/Linux).
-- To test against the staging server, set `SERVER SERVER_STAGING`: the
-  machine uses the `/dev` topics and appears on `vms-new.headless.ltd`
-  (the machine ID must exist in the staging database).
+- Test on a board with a test machine in a test institution (e.g. DEMO01 in
+  "Office demo").
 
 How the firmware works, and what not to change, is in `AGENTS.md`.

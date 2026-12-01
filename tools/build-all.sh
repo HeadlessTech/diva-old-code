@@ -17,7 +17,7 @@ QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
 WORK=build/build-all
 mkdir -p "$WORK"
 
-# config ID TYPE SIZE NETWORK SSID PASSWORD RFID BKASH CASH SERVER
+# config ID TYPE SIZE NETWORK SSID PASSWORD RFID BKASH CASH
 config() {
   cat <<EOF
 #define MACHINE_ID "$1"
@@ -29,7 +29,6 @@ config() {
 #define HAS_RFID $7
 #define HAS_BKASH $8
 #define HAS_CASH $9
-#define SERVER ${10}
 EOF
 }
 
@@ -77,24 +76,24 @@ rejects() {  # name, expected message, config text
 }
 
 echo "== machine configurations"
-build standard-160-gsm "$(config JJMBRM160 TYPE_STANDARD 160 NETWORK_GSM "" "" 1 0 0 SERVER_PRODUCTION)"
-build two-group-160-gsm "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 1 1 0 SERVER_PRODUCTION)"
+build standard-160-gsm "$(config JJMBRM160 TYPE_STANDARD 160 NETWORK_GSM "" "" 1 0 0)"
+build two-group-160-gsm "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 1 1 0)"
 if [ $QUICK = 0 ]; then
-  build standard-20-all-modules "$(config BAIO20 TYPE_STANDARD 20 NETWORK_GSM "" "" 1 1 1 SERVER_PRODUCTION)"
-  build standard-60-gsm "$(config bracit-brm60-01 TYPE_STANDARD 60 NETWORK_GSM "" "" 1 1 0 SERVER_PRODUCTION)"
-  build standard-40-cash-only "$(config BBCM40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 0 1 SERVER_PRODUCTION)"
-  build standard-120-staging "$(config CAAB120 TYPE_STANDARD 120 NETWORK_GSM "" "" 1 1 1 SERVER_STAGING)"
-  build standard-160-wifi "$(config UCEP02 TYPE_STANDARD 160 NETWORK_WIFI "Diva" "password" 1 1 0 SERVER_PRODUCTION)"
+  build standard-20-all-modules "$(config BAIO20 TYPE_STANDARD 20 NETWORK_GSM "" "" 1 1 1)"
+  build standard-60-gsm "$(config bracit-brm60-01 TYPE_STANDARD 60 NETWORK_GSM "" "" 1 1 0)"
+  build standard-40-cash-only "$(config BBCM40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 0 1)"
+  build standard-120-all-modules "$(config CAAB120 TYPE_STANDARD 120 NETWORK_GSM "" "" 1 1 1)"
+  build standard-160-wifi "$(config UCEP02 TYPE_STANDARD 160 NETWORK_WIFI "Diva" "password" 1 1 0)"
   # the largest build: WiFi with card, bKash and cash
-  build standard-20-wifi-all "$(config BAIO20W TYPE_STANDARD 20 NETWORK_WIFI "Diva" "password" 1 1 1 SERVER_PRODUCTION)"
+  build standard-20-wifi-all "$(config BAIO20W TYPE_STANDARD 20 NETWORK_WIFI "Diva" "password" 1 1 1)"
   # the remaining module combinations, so every start screen is built
-  build standard-40-card-cash "$(config BCC40 TYPE_STANDARD 40 NETWORK_GSM "" "" 1 0 1 SERVER_PRODUCTION)"
-  build standard-40-cash-bkash "$(config BCB40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 1 1 SERVER_PRODUCTION)"
-  build standard-40-bkash-only "$(config BBO40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 1 0 SERVER_PRODUCTION)"
+  build standard-40-card-cash "$(config BCC40 TYPE_STANDARD 40 NETWORK_GSM "" "" 1 0 1)"
+  build standard-40-cash-bkash "$(config BCB40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 1 1)"
+  build standard-40-bkash-only "$(config BBO40 TYPE_STANDARD 40 NETWORK_GSM "" "" 0 1 0)"
 fi
 
 echo "== config.h mistakes stop the build"
-base() { config JJMBRM160 TYPE_STANDARD 160 NETWORK_GSM "" "" 1 0 0 SERVER_PRODUCTION; }
+base() { config JJMBRM160 TYPE_STANDARD 160 NETWORK_GSM "" "" 1 0 0; }
 rejects machine-id-not-set "set MACHINE_ID" "$(base | sed 's/^#define MACHINE_ID .*/#define MACHINE_ID "CHANGE_ME"/')"
 rejects machine-id-with-space "may only contain letters" "$(base | sed 's/^#define MACHINE_ID .*/#define MACHINE_ID "JJM 160"/')"
 rejects missing-setting "HAS_RFID, HAS_BKASH and HAS_CASH must all be there" "$(base | grep -v HAS_CASH)"
@@ -105,9 +104,9 @@ rejects module-not-0-or-1 "must each be 1 (installed) or 0" "$(base | sed 's/HAS
 rejects no-payment-module "no payment module" "$(base | sed 's/HAS_RFID 1/HAS_RFID 0/')"
 rejects wifi-without-name "WIFI_SSID is empty" "$(base | sed 's/NETWORK_GSM/NETWORK_WIFI/')"
 rejects old-style-switch "Old setting found" "$({ base; echo "#define USE_WIFI"; })"
-rejects two-group-with-cash "can't have HAS_CASH 1" "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 1 1 1 SERVER_PRODUCTION)"
-rejects two-group-not-160 "needs MACHINE_SIZE 160" "$(config BBKD01 TYPE_TWO_GROUP_160 120 NETWORK_GSM "" "" 1 1 0 SERVER_PRODUCTION)"
-rejects two-group-without-rfid "needs HAS_RFID 1" "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 0 1 0 SERVER_PRODUCTION)"
+rejects two-group-with-cash "can't have HAS_CASH 1" "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 1 1 1)"
+rejects two-group-not-160 "needs MACHINE_SIZE 160" "$(config BBKD01 TYPE_TWO_GROUP_160 120 NETWORK_GSM "" "" 1 1 0)"
+rejects two-group-without-rfid "needs HAS_RFID 1" "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 0 1 0)"
 
 echo
 echo "passed: $pass  failed: $fail"

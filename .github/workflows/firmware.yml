@@ -2,7 +2,7 @@
 #  - ShellCheck on the tools/ scripts
 #  - host tests (tests/host): firmware logic run on the computer
 #  - tools/build-all.sh: every machine type builds, config.h mistakes are rejected
-# Testing on a real board (serial log against the staging server) stays manual.
+# Testing on a real board (serial log, with a test machine) stays manual.
 name: Firmware
 
 on:

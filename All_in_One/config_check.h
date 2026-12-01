@@ -15,12 +15,10 @@
 #define TYPE_TWO_GROUP_160 2
 #define NETWORK_GSM 1
 #define NETWORK_WIFI 2
-#define SERVER_PRODUCTION 1
-#define SERVER_STAGING 2
 
 // The old per-machine switches now come from config.h.
 #if defined(USE_WIFI) || defined(IS_DEVELOPMENT) || defined(HAS_RFID_MODULE) || defined(HAS_BKASH_MODULE) || defined(HAS_CASH_MODULE)
-#error "Old setting found (USE_WIFI, IS_DEVELOPMENT or HAS_*_MODULE): set NETWORK, SERVER and HAS_RFID/HAS_BKASH/HAS_CASH in config.h instead"
+#error "Old setting found (USE_WIFI, IS_DEVELOPMENT or HAS_*_MODULE): set NETWORK and HAS_RFID/HAS_BKASH/HAS_CASH in config.h instead"
 #endif
 
 // --- every setting is present ----------------------------------------------
@@ -42,9 +40,6 @@
 #if !defined(HAS_RFID) || !defined(HAS_BKASH) || !defined(HAS_CASH)
 #error "config.h: HAS_RFID, HAS_BKASH and HAS_CASH must all be there (1 or 0)"
 #endif
-#ifndef SERVER
-#error "config.h: SERVER is missing"
-#endif
 
 // --- every setting has an allowed value ------------------------------------
 // (A misspelled value such as TYPE_STANDRD counts as 0 here, so it fails too.)
@@ -56,9 +51,6 @@
 #endif
 #if NETWORK != NETWORK_GSM && NETWORK != NETWORK_WIFI
 #error "config.h: NETWORK must be NETWORK_GSM or NETWORK_WIFI"
-#endif
-#if SERVER != SERVER_PRODUCTION && SERVER != SERVER_STAGING
-#error "config.h: SERVER must be SERVER_PRODUCTION or SERVER_STAGING"
 #endif
 #if (HAS_RFID != 0 && HAS_RFID != 1) || (HAS_BKASH != 0 && HAS_BKASH != 1) || (HAS_CASH != 0 && HAS_CASH != 1)
 #error "config.h: HAS_RFID, HAS_BKASH and HAS_CASH must each be 1 (installed) or 0 (not installed)"
@@ -104,9 +96,6 @@ static_assert(sizeof(WIFI_SSID) > 1, "config.h: WIFI_SSID is empty, but NETWORK 
 // --- build switches used by the code (derived; never set these by hand) ----
 #if NETWORK == NETWORK_WIFI
 #define USE_WIFI
-#endif
-#if SERVER == SERVER_STAGING
-#define IS_DEVELOPMENT
 #endif
 #if HAS_RFID
 #define HAS_RFID_MODULE

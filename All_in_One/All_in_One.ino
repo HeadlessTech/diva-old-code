@@ -193,12 +193,11 @@ unsigned long syncStart = millis();
 unsigned long syncInterval = 90000UL;
 void monitorHealth() {
   unsigned long currentMillis = millis();
-#if defined(IS_DEVELOPMENT)
+  // free memory in the serial log, for anyone reading it on site
   if (currentMillis - monitorStart >= monitorInterval) {
     Serial.printf("\n[System Monitor] Free heap at runtime: %.2f KB\n\n", ESP.getFreeHeap() / 1024.0);
     monitorStart = currentMillis;
   }
-#endif
 
   if (currentMillis - syncStart >= syncInterval) {
     // send a sync request to server to keep connection open
@@ -235,7 +234,6 @@ void setup() {
 #else
   Serial.println("Network:       GSM");
 #endif
-  Serial.printf("Server:        %s\n", SERVER == SERVER_STAGING ? "STAGING (/dev topics)" : "PRODUCTION");
   Serial.printf("Modules:       RFID %s, BKASH %s, CASH %s\n", HAS_RFID ? "yes" : "no",
                 HAS_BKASH ? "yes" : "no", HAS_CASH ? "yes" : "no");
 
