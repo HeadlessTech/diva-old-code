@@ -40,7 +40,8 @@ RequestsResponse.h    sync and dispense requests; handleDispenseResponse(), hand
 Dispense.h            motor and limit-switch wiring per machine type; runs the motors
 FeatureCash.h         cash note acceptor (pulse counting)
 Global.h              state machine, pending request, NVS-saved history of dispense numbers, two-group state
-display.h             screen: layout, displayInit(), showImage(), idle screen
+display.h             screen: layout, displayInit(), showImage(), the start screen (one per build,
+                      chosen by the modules: each image is 20.8 KB of flash)
 display_*.h/.cpp      composite video driver (DAC on GPIO 25) and graphics, adapted
 i_*.h                 168x124 screen images (and the 220x47 logo), 8-bit pixels in flash
 src/                  the libraries, copied in by tools/vendor-libraries.sh (don't edit by hand)

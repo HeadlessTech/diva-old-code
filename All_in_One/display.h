@@ -9,21 +9,41 @@
 #if defined(HAS_BKASH_MODULE)
 #include "i_BkashComplete.h"
 #include "i_BkashFailed.h"
-#include "i_OnlyBkash.h"
 #endif
 
-#if defined(HAS_RFID_MODULE)
-#include "i_OnlyRfid.h"
-#endif
-
-#if defined(HAS_RFID_MODULE) && defined(HAS_BKASH_MODULE)
+// The start screen: exactly one per build, chosen by the machine's modules, so
+// a build carries no start screen it never shows (each image is 20.8 KB of
+// flash). Two-group machines use PushBtnOrScanQR (below).
+#if !IS_TWO_GROUP
+#if defined(HAS_RFID_MODULE) && defined(HAS_CASH_MODULE) && defined(HAS_BKASH_MODULE)
+#include "i_AllInOne.h"
+#define START_SCREEN AllInOne
+#elif defined(HAS_RFID_MODULE) && defined(HAS_BKASH_MODULE)
 #include "i_RfidAndBkash.h"
+#define START_SCREEN RfidAndBkash
+#elif defined(HAS_RFID_MODULE) && defined(HAS_CASH_MODULE)
+#include "i_CardAndCash.h"
+#define START_SCREEN CardAndCash
+#elif defined(HAS_CASH_MODULE) && defined(HAS_BKASH_MODULE)
+#include "i_CashAndBkash.h"
+#define START_SCREEN CashAndBkash
+#elif defined(HAS_RFID_MODULE)
+#include "i_OnlyRfid.h"
+#define START_SCREEN OnlyRfid
+#elif defined(HAS_CASH_MODULE)
+#include "i_CashOnly.h"
+#define START_SCREEN CashOnly
+#elif defined(HAS_BKASH_MODULE)
+#include "i_OnlyBkash.h"
+#define START_SCREEN OnlyBkash
+#else
+#error "No payment module: config_check.h should have stopped the build"
+#endif
 #endif
 
 #include "i_CollectProduct.h"
 #include "i_Connecting.h"
 #include "i_Dispensing.h"
-#include "i_AllInOne.h"
 #include "i_Refill.h"
 #include "i_Welcome.h"
 
@@ -73,21 +93,15 @@ void showImage(Image<CompositeGraphics>& img);
 #if defined(HAS_BKASH_MODULE)
 DIVA_IMAGE(bkashComplete_t, BkashComplete);
 DIVA_IMAGE(bkashFailed_t, BkashFailed);
-DIVA_IMAGE(onlyBkash_t, OnlyBkash);
 #endif
 
-#if defined(HAS_RFID_MODULE)
-DIVA_IMAGE(onlyRfid_t, OnlyRfid);
-#endif
-
-#if defined(HAS_RFID_MODULE) && defined(HAS_BKASH_MODULE)
-DIVA_IMAGE(rfidAndBkash_t, RfidAndBkash);
+#if !IS_TWO_GROUP
+DIVA_IMAGE(startScreen_t, START_SCREEN);
 #endif
 
 DIVA_IMAGE(collectProduct_t, CollectProduct);
 DIVA_IMAGE(connecting_t, Connecting);
 DIVA_IMAGE(dispensing_t, Dispensing);
-DIVA_IMAGE(allInOne_t, AllInOne);
 DIVA_IMAGE(refill_t, Refill);
 DIVA_IMAGE(welcome_t, Welcome);
 
@@ -139,23 +153,9 @@ void showImage(Image<CompositeGraphics>& img) {
 
 // The idle screen: what the customer can do on this machine.
 void showModuleImage() {
-  #if IS_TWO_GROUP
-    showImage(pushBtnOrScanQR_t);
-  #elif defined(HAS_RFID_MODULE) && defined(HAS_CASH_MODULE) && defined(HAS_BKASH_MODULE)
-    showImage(allInOne_t);
-  #elif defined(HAS_RFID_MODULE) && defined(HAS_CASH_MODULE)
-    showImage(allInOne_t);
-  #elif defined(HAS_RFID_MODULE) && defined(HAS_BKASH_MODULE)
-    showImage(rfidAndBkash_t);
-  #elif defined(HAS_CASH_MODULE) && defined(HAS_BKASH_MODULE)
-    showImage(allInOne_t);
-  #elif defined(HAS_RFID_MODULE)
-    showImage(onlyRfid_t);
-  #elif defined(HAS_CASH_MODULE)
-    showImage(allInOne_t);
-  #elif defined(HAS_BKASH_MODULE)
-    showImage(onlyBkash_t);
-  #else
-    showImage(allInOne_t);
-  #endif
+#if IS_TWO_GROUP
+  showImage(pushBtnOrScanQR_t);
+#else
+  showImage(startScreen_t);
+#endif
 }

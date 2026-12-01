@@ -70,8 +70,11 @@ void turnOnCashAcceptor() {
 }
 
 bool checkServerCommunicationForCashAcceptor() {
-  // Fresh sync to verify server communication before accepting cash
-  showImage(connecting_t);
+  // Fresh sync to verify server communication before accepting cash. The
+  // customer sees "insert a note" at once (the acceptor stays off, so it
+  // takes no note, until the server answers: 1-2 s); "connecting" would say
+  // "do not pay / scan the QR" right after they chose to pay cash.
+  showImage(insertTenTaka_t);
 
   if (!sendSyncRequest(false)) {
     Serial.println("Cash preflight sync failed.");
