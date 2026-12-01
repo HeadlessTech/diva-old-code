@@ -49,7 +49,7 @@ src/                  the libraries, copied in by tools/vendor-libraries.sh (don
 
 `tools/`: `build-all.sh` (build every configuration + config checks),
 `build.sh` (build/flash/monitor, macOS/Linux), `vendor-libraries.sh`
-(library upgrades). `flash.bat`: production flashing on Windows.
+(library upgrades). Production flashes with the Arduino IDE (see README).
 
 ## Building and testing
 
@@ -214,7 +214,6 @@ free. The boot log prints free heap before/after the display and TLS.
   machine.
 - The code uses ArduinoJson 6-style calls (`StaticJsonDocument`,
   `containsKey`) on ArduinoJson 7: deprecation warnings are expected.
-- `flash.bat` must keep Windows line endings (`.gitattributes`).
 
 ## Open questions (hardware team)
 
