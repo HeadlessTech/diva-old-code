@@ -133,7 +133,8 @@ Dispense statuses: 200 dispense, 400 unauthorized, 402 card blocked,
   (`flushRfidReader()`).
 - **bKash:** the server sends the dispense command (`"type":"bkash"`) after
   payment; same handling.
-- **Two-group:** a button chooses BELT or PANTY (state `AWAITING_RFID`, 15 s),
+- **Two-group:** a button press of any length chooses BELT or PANTY (state
+  `AWAITING_RFID`, 15 s; a sync reply doesn't end it),
   then the card; the request carries `size`. Per-group stock comes from the
   sync reply.
 - **Recovery:** most failures (publish failed, transport lost, preflight

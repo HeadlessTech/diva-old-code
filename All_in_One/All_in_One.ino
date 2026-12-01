@@ -53,25 +53,13 @@ static bool pongPending = false; // toggled by onMQTT handler
 #if IS_TWO_GROUP
 
 // A group button chooses the group (the customer then taps the card within
-// GROUP_RFID_TIMEOUT_MS). Staging builds: long press top = reconnect,
-// long press bottom = sync.
+// GROUP_RFID_TIMEOUT_MS). A press of any length counts: a firm press (from
+// 0.3 s) is a "long click" to the button library.
 void checkTopButton() {
   // In dual-group mode, push button (GPIO39) = Top group selector
   topButton.update();
 
-#if defined(IS_DEVELOPMENT)
-  if (topButton.isLongClick() == 1) {
-    // Long-press = sync/reconnect (replaces dedicated reset button)
-    showImage(connecting_t);
-    Serial.println("Long pressed top button - reconnect");
-    pickBestClient();
-    setupMqtt();
-    sendSyncRequest(false);
-    return;
-  }
-#endif
-
-  if (topButton.isSingleClick() == 1) {
+  if (topButton.isSingleClick() == 1 || topButton.isLongClick() == 1) {
     GLOBAL_STATE currState;
     getGlobalState(currState);
     DispenseRequest currentDispReq;
@@ -105,16 +93,7 @@ void checkTopButton() {
 void checkBottomButton() {
   bottomButton.update();
 
-#if defined(IS_DEVELOPMENT)
-  if (bottomButton.isLongClick() == 1) {
-    // Long-press = sync request
-    Serial.println("Long pressed bottom button - sync");
-    sendSyncRequest(false);
-    return;
-  }
-#endif
-
-  if (bottomButton.isSingleClick() == 1) {
+  if (bottomButton.isSingleClick() == 1 || bottomButton.isLongClick() == 1) {
     GLOBAL_STATE currState;
     getGlobalState(currState);
     DispenseRequest currentDispReq;
