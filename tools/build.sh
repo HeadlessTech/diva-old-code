@@ -5,8 +5,6 @@
 #   tools/build.sh                     build only
 #   tools/build.sh -p /dev/cu.usbserial-0001          build and flash
 #   tools/build.sh -p /dev/cu.usbserial-0001 -m       build, flash, show the log
-#
-# Windows: use flash.bat in the repository root instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
