@@ -284,9 +284,15 @@ void handleSyncResponse(const JsonDocument& mqttDoc) {
         }
 #endif
 
+        GLOBAL_STATE state;
+        getGlobalState(state);
         if (count <= 0) {
           setGlobalState(GLOBAL_STATE::EMPTY_STOCK);
           Serial.println("product sesh.");
+        } else if (state == GLOBAL_STATE::AWAITING_RFID) {
+          // Two-group: a customer chose a group and is about to tap the
+          // card. A sync reply (every 90 s) used to end that wait here, so
+          // the tap was ignored. Keep waiting; the 15 s window still applies.
         } else {
           setGlobalState(GLOBAL_STATE::IDLE);
 
