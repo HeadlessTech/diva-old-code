@@ -27,7 +27,7 @@ a machine. Never change the message formats without the matching VMS change.
 ```
 All_in_One.ino        setup(), loop() -> loopStandard() or loopTwoGroup(), buttons, onMqttMessage()
 config.h              per-machine settings; the ONLY file production edits
-config_check.h        rejects bad config.h at build time; derives USE_WIFI, IS_DEVELOPMENT, HAS_*_MODULE, IS_TWO_GROUP
+config_check.h        rejects bad config.h at build time; derives USE_WIFI, HAS_*_MODULE, IS_TWO_GROUP
 broker.h              broker address and the machines' shared login ("vms"); password at the top
 version.h             FIRMWARE_VERSION; FW_VERSION is sent in the "online" status
 IoT_Root_CA.h         BearSSL trust anchors: our main + backup CA (generated in iot-mqtt)
@@ -74,9 +74,8 @@ add one there when you change logic that can run without the board.
   also re-applies our patches (three to SSLClient, below, and one to
   Rdm6300) and fails if one no longer fits.
 - Verification: host tests pass, every configuration builds, then a board
-  test with serial output against production with a test machine (e.g.
-  DEMO01 in "Office demo"; there is no staging server at the moment, and
-  nothing answers on the `/dev` topics). The VMS repo's integration tests
+  test with serial output and a test machine (e.g. DEMO01 in "Office
+  demo"). The VMS repo's integration tests
   play a machine with exactly this firmware's messages (its contract tests).
   Say in your summary what was built and tested and what still needs the board.
 
@@ -84,7 +83,7 @@ add one there when you change logic that can run without the board.
 
 Production sets values in `config.h`; `config_check.h` refuses missing,
 misspelled or conflicting settings with a message naming the setting, then
-derives the switches the code uses (`USE_WIFI`, `IS_DEVELOPMENT` = staging,
+derives the switches the code uses (`USE_WIFI`,
 `HAS_RFID_MODULE`, `HAS_BKASH_MODULE`, `HAS_CASH_MODULE`, `IS_TWO_GROUP`).
 Never set the derived switches by hand (it's rejected). When you add a
 setting: add it to `config.h` with a comment, check it in `config_check.h`,
@@ -93,7 +92,7 @@ in `README.md`.
 
 ## Server contract (don't change without VMS)
 
-Topics, with `/dev` appended on the staging server; client ID = machine ID,
+Topics; client ID = machine ID,
 login `vms` (the broker only allows a machine its own topics):
 
 | Topic | Direction | Messages |

@@ -19,6 +19,3 @@
 #define HAS_RFID 1
 #define HAS_BKASH 1
 #define HAS_CASH 0
-
-// SERVER_PRODUCTION for every machine (SERVER_STAGING: no staging server now)
-#define SERVER SERVER_PRODUCTION

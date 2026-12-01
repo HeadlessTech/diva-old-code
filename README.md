@@ -36,7 +36,6 @@ Everything that differs between machines is in **one file:
    | `NETWORK` | `NETWORK_GSM` (SIM card) or `NETWORK_WIFI` |
    | `WIFI_SSID`, `WIFI_PASSWORD` | the site's Wi-Fi name and password (Wi-Fi only; `""` on GSM) |
    | `HAS_RFID`, `HAS_BKASH`, `HAS_CASH` | `1` if the machine has that payment, `0` if not |
-   | `SERVER` | `SERVER_PRODUCTION` |
 
 3. **Flash:** open `All_in_One/All_in_One.ino`, choose board **ESP32 Dev
    Module** (default options) and the port, and press Upload.
@@ -76,7 +75,7 @@ The log says why:
 - `MQTT connect failed, state -2`: the broker `iot-mqtt.headless.ltd`
   couldn't be reached, or the secure (TLS) connection failed.
 - Connected, but the dashboard shows nothing: the machine ID differs from
-  the dashboard, or `SERVER` is wrong.
+  the dashboard.
 
 ## Testing (software team)
 
@@ -85,8 +84,7 @@ The log says why:
   mistakes are rejected. Run both before every commit; GitHub Actions runs
   them on every PR.
 - `tools/build.sh -p <port> -m` builds, flashes and shows the log (macOS/Linux).
-- There is no staging server at the moment: test on production with a test
-  machine in a test institution (e.g. DEMO01 in "Office demo"). A
-  `SERVER_STAGING` build uses the `/dev` topics, which no server answers now.
+- Test on a board with a test machine in a test institution (e.g. DEMO01 in
+  "Office demo").
 
 How the firmware works, and what not to change, is in `AGENTS.md`.

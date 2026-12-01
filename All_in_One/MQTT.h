@@ -18,17 +18,10 @@
 #define MQTT_LWT_QOS 1
 #define MQTT_LWT_RETAIN false
 
-#ifdef IS_DEVELOPMENT
-#define pubTOPIC "vms/" MACHINE_ID "/pub/dev"
-#define subTOPIC "vms/" MACHINE_ID "/sub/dev"
-#define pingTOPIC "vms/" MACHINE_ID "/ping/dev"
-#define lwtTOPIC "vms/" MACHINE_ID "/status/dev"
-#else
 #define pubTOPIC "vms/" MACHINE_ID "/pub"
 #define subTOPIC "vms/" MACHINE_ID "/sub"
 #define pingTOPIC "vms/" MACHINE_ID "/ping"
 #define lwtTOPIC "vms/" MACHINE_ID "/status"
-#endif
 
 #ifdef USE_WIFI
 #define SSL_CLIENT_TO_USE wifiSSLClient
