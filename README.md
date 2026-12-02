@@ -6,6 +6,10 @@ server live (card, bKash, cash):
 - standard machines of size 20, 40, 60, 120 and 160
 - the two-group 160 machine (BELT on the top button, PANTY on the bottom)
 
+**`Diva_GPS_Alarms_Tracker`** is the firmware for the second ESP32 that some
+machines have: it sends the machine's GPS position and vandalism alarms
+over Wi-Fi (see [Flashing a tracker](#flashing-a-tracker)).
+
 The other folders are older firmwares for cash/offline machines that upload
 over HTTP; they are not part of this setup. `All_in_One_Weird` is
 deprecated (see its `DEPRECATED.md`).
@@ -77,13 +81,53 @@ The log says why:
 - Connected, but the dashboard shows nothing: the machine ID differs from
   the dashboard.
 
+## Flashing a tracker
+
+The GPS and alarm tracker is a second ESP32 in the machine, with a GPS
+receiver and an MPU6050 motion sensor. It has its own firmware and its own
+**`Diva_GPS_Alarms_Tracker/config.h`**; the one-time setup is the same as above.
+
+1. **Edit `Diva_GPS_Alarms_Tracker/config.h`:**
+
+   | Setting | What to put |
+   |---|---|
+   | `MACHINE_ID` | the **same** machine ID as the machine's vending board |
+   | `WIFI_SSID`, `WIFI_PASSWORD` | the site's Wi-Fi name and password |
+   | `MEASUREMENT_MODE` | `0` (the software team uses `1` to record sensor data) |
+
+2. **Flash:** open `Diva_GPS_Alarms_Tracker/Diva_GPS_Alarms_Tracker.ino`,
+   board **ESP32 Dev Module**, the tracker's port, Upload.
+3. **Watch the log** (115200 baud). A good start looks like:
+   ```
+   Firmware:      1.0.0 TRK Dec 2 2026 10:15:00
+   Machine ID:    JJMBRM160
+   Client ID:     JJMBRM160-tracker
+   ...
+   MQTT broker Connected!
+   GPS sent: {"info":"gps","fixValid":false,"latitude":null,"longitude":null}
+   [Status] MPU armed, GPS no fix sats 4 hdop 3.1 nmea +7600 bad 0, WiFi -58, MQTT up, heap 210 KB
+   ```
+   - `MPU armed`: the motion sensor is calibrated (it needs the machine to
+     stand still for 5 seconds). `MPU FAULT`: check the sensor's wiring
+     (SDA 21, SCL 22).
+   - `GPS fix ...` takes a few minutes outdoors or near a window. `nmea +0`
+     means nothing arrives from the GPS: check its power and its TX wire on
+     GPIO 16.
+
+The position shows on the dashboard map once GPS tracking is switched on
+for the institution (super admin). Wiring: GPS TX -> GPIO 16, GPS RX ->
+GPIO 17, MPU6050 SDA -> GPIO 21, SCL -> GPIO 22, common ground.
+
 ## Testing (software team)
 
 - `tools/test-host.sh` runs the firmware logic tests on the computer, and
   `tools/build-all.sh` builds every machine type and checks that `config.h`
   mistakes are rejected. Run both before every commit; GitHub Actions runs
   them on every PR.
-- `tools/build.sh -p <port> -m` builds, flashes and shows the log (macOS/Linux).
+- `tools/build.sh -p <port> -m` builds, flashes and shows the log
+  (macOS/Linux); add `-t` for the tracker.
+- `tools/sensor_lab.py` plots and records the tracker's motion sensor
+  (tracker flashed with `MEASUREMENT_MODE 1`), to tune the alarm detection.
 - Test on a board with a test machine in a test institution (e.g. DEMO01 in
   "Office demo").
 

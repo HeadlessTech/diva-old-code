@@ -1,7 +1,8 @@
 # Firmware checks on every PR and push to main:
 #  - ShellCheck on the tools/ scripts
 #  - host tests (tests/host): firmware logic run on the computer
-#  - tools/build-all.sh: every machine type builds, config.h mistakes are rejected
+#  - tools/build-all.sh: every machine type and the tracker build, config.h
+#    mistakes are rejected, the files both firmwares share are identical
 # Testing on a real board (serial log, with a test machine) stays manual.
 name: Firmware
 
@@ -40,5 +41,5 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32@2.0.17
 
-      - name: Build every machine type, check config.h mistakes are rejected
+      - name: Build every machine type and the tracker, check config.h mistakes and shared files
         run: tools/build-all.sh

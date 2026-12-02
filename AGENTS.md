@@ -18,6 +18,10 @@ the **VMS server** (repo `HeadlessTech/vms`, see its `AGENTS.md`) over
 `All_in_One_Weird` is deprecated (merged in). The other folders are older
 cash/offline firmwares that upload over HTTP; leave them alone unless asked.
 
+**`Diva_GPS_Alarms_Tracker`** is the firmware of the optional second ESP32
+in a machine: GPS position and vandalism alarms over Wi-Fi, connected the
+same way as `All_in_One` (see [GPS and alarm tracker](#gps-and-alarm-tracker)).
+
 Machines handle money and people's access to products: keep changes small,
 build every configuration, and test on a board before anything is flashed to
 a machine. Never change the message formats without the matching VMS change.
@@ -48,14 +52,16 @@ src/                  the libraries, copied in by tools/vendor-libraries.sh (don
 ```
 
 `tools/`: `build-all.sh` (build every configuration + config checks),
-`build.sh` (build/flash/monitor, macOS/Linux), `vendor-libraries.sh`
-(library upgrades). Production flashes with the Arduino IDE (see README).
+`build.sh` (build/flash/monitor, macOS/Linux; `-t` for the tracker),
+`vendor-libraries.sh` (library upgrades, both firmwares), `check-shared.sh`
+(the files both firmwares share are identical), `sensor_lab.py` (tracker
+sensor recordings). Production flashes with the Arduino IDE (see README).
 
 ## Building and testing
 
 ```bash
-tools/test-host.sh            # firmware logic on the computer (dispense-number history, state)
-tools/build-all.sh            # before every commit: all machine types + 13 config.h mistakes
+tools/test-host.sh            # firmware logic on the computer (dispense history, card reader, tracker messages)
+tools/build-all.sh            # before every commit: all machine types + the tracker, config.h mistakes, shared files
 tools/build-all.sh --quick    # one build per machine type + the checks
 tools/build.sh -p /dev/cu.usbserial-XXXX -m   # flash a test board and watch the log
 ```
@@ -72,7 +78,8 @@ add one there when you change logic that can run without the board.
   PubSubClient 2.8, Rdm6300 2.0.0, SSLClient 1.6.11, TinyGSM 0.12.0). Includes
   use `"src/<Lib>/..."`. To upgrade, run `tools/vendor-libraries.sh`, which
   also re-applies our patches (three to SSLClient, below, and one to
-  Rdm6300) and fails if one no longer fits.
+  Rdm6300) and fails if one no longer fits. It fills the tracker's `src/`
+  too (the same PubSubClient and patched SSLClient, plus TinyGPSPlus 1.0.3).
 - Verification: host tests pass, every configuration builds, then a board
   test with serial output and a test machine (e.g. DEMO01 in "Office
   demo"). The VMS repo's integration tests
@@ -101,6 +108,7 @@ login `vms` (the broker only allows a machine its own topics):
 | `vms/<id>/sub` | server -> machine | dispense: `{"info":"dispense","status":200,"row","column" or "columns":[..],"dispenseNo","type":"bkash"?}` or an error status; sync: `{"info":"sync","status":200,"count":N,"stock":{sizeId:n}?}` |
 | `vms/<id>/status` | machine -> server | `{"message":"online","fw":"2.0.0 STD ..."}` every 30 s; last will `{"message":"offline"}` |
 | `vms/<id>/ping` | both | server sends `ping` (bKash checkout), machine answers `pong` |
+| `vms/<id>/tracker` | tracker -> server | `{"info":"gps","fixValid":true,"latitude":23.780600,"longitude":90.407000}` (no fix: `false`, `null`, `null`); `{"info":"alarm","type":"VANDALIZATION"}`. Client ID `<id>-tracker` |
 
 Dispense statuses: 200 dispense, 400 unauthorized, 402 card blocked,
 403 limit crossed, 404 no stock or size, 405 not enough points.
@@ -214,6 +222,54 @@ free. The boot log prints free heap before/after the display and TLS.
   machine.
 - The code uses ArduinoJson 6-style calls (`StaticJsonDocument`,
   `containsKey`) on ArduinoJson 7: deprecation warnings are expected.
+
+## GPS and alarm tracker
+
+`Diva_GPS_Alarms_Tracker/` is the firmware of the second ESP32 in a machine
+(GPS receiver + MPU6050). It has nothing to do with vending: it only
+publishes on `vms/<id>/tracker` (see the server contract), and the VMS keeps
+it off the dispense path. Wi-Fi only.
+
+```
+Diva_GPS_Alarms_Tracker.ino   setup(), loop(): connection, alarms, GPS every 15 min, status line every 15 s
+config.h, config_check.h      MACHINE_ID (the vending board's), WIFI_SSID/PASSWORD, MEASUREMENT_MODE
+version.h                     FIRMWARE_VERSION (1.x); printed at boot as "1.0.0 TRK <build date>"
+MQTT.h, SSL.h                 PubSubClient over SSLClient, as in All_in_One; keepConnected(), publishTracker()
+broker.h, IoT_Root_CA.h,      identical copies of All_in_One's (tools/check-shared.sh, also run by
+WifiClient.h, src/PubSubClient,   build-all.sh and CI): change All_in_One's copy, then copy it over
+src/SSLClient
+Payloads.h                    the two messages (host test: tests/host/tracker_payloads_test.cpp)
+GpsTracker.*                  TinyGPSPlus on UART2 in its own task; a fix is fresh (<= 3 s), finite, not (0, 0)
+AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): calibrate, detect, queue events
+```
+
+- **Login:** user `vms` and the shared password (broker.h), client ID
+  `<id>-tracker`, so the two boards never knock each other off. The broker
+  needs a rule letting `vms` publish to `vms/+/tracker` (repo iot-mqtt).
+  No last will, status, subscriptions or ping: those are the vending board's.
+- **QoS 0**, like everything the vending board publishes (PubSubClient
+  can't publish QoS 1). `publishTracker()` flushes SSLClient and counts a
+  message as sent only once it has left the board.
+- **GPS:** one message right after connecting (with or without a fix), the
+  first fix as soon as there is one, then every 15 minutes. Nothing is
+  queued while offline. The VMS ignores messages without a fix.
+- **Alarms:** the detector queues up to 8 events; the loop sends at most one
+  per minute and removes it only once sent. The VMS merges repeats into the
+  machine's open alarm (`count`).
+- **Recovery** (as in All_in_One, but the detector keeps running):
+  no Wi-Fi at boot: retry every 10 s, no restart. Wi-Fi lost after MQTT was
+  up, 4 failed MQTT connects, or a failed publish: restart. An unsent alarm
+  is kept across a restart in RTC memory (not across a power cut). Restart
+  after 42 days of uptime.
+- **Detection:** baseline while still (500 samples within 20 s), suspicious =
+  deviation over max(noise floor, 8 x calibration noise), alarm = 20 of the
+  last 30 samples (0.3 s), then cooldown 5 s and a new baseline once still.
+  The thresholds are the first code's and **too sensitive for a machine in
+  use** (door, refill, motor). Tune them from recordings: flash with
+  `MEASUREMENT_MODE 1` (no alarms; every sample as a 13-column CSV line) and
+  record labelled scenarios with `tools/sensor_lab.py`.
+- **Pins:** GPS TX -> GPIO 16 (RX2), GPS RX -> 17 (TX2); MPU6050 SDA 21,
+  SCL 22, address 0x68.
 
 ## Open questions (hardware team)
 

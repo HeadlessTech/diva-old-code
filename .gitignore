@@ -2,3 +2,5 @@
 build/
 *.bin
 arduino-cli.exe
+sensor_recordings/
+__pycache__/

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Builds the firmware for a set of real machine configurations and checks that
-# config.h mistakes stop the build with the right message. Run after every
-# change, before testing on a board:
+# Builds the firmwares for a set of real machine configurations and checks
+# that config.h mistakes stop the build with the right message: the vending
+# firmware (All_in_One) and the GPS and alarm tracker (Diva_GPS_Alarms_Tracker).
+# Run after every change, before testing on a board:
 #
 #   tools/build-all.sh            all builds and checks
 #   tools/build-all.sh --quick    one build per machine type, all checks
 #
-# Each build uses a copy of All_in_One with its own config.h, kept in build/
+# Each build uses a copy of the sketch with its own config.h, kept in build/
 # (ignored by git) so the next run only rebuilds what changed. The real
-# config.h is never touched.
+# config.h files are never touched.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -32,11 +33,23 @@ config() {
 EOF
 }
 
+# tracker ID SSID MEASUREMENT_MODE
+tracker() {
+  cat <<EOF
+#define MACHINE_ID "$1"
+#define WIFI_SSID "$2"
+#define WIFI_PASSWORD "password"
+#define MEASUREMENT_MODE $3
+EOF
+}
+
+SKETCH=All_in_One  # the sketch that build and rejects use
+
 prepare() {  # name, config text -> sketch folder path
-  local dir="$WORK/$1/All_in_One"
+  local dir="$WORK/$1/$SKETCH"
   mkdir -p "$dir"
   # keep timestamps so unchanged files aren't rebuilt
-  rsync -a --delete --exclude config.h All_in_One/ "$dir/"
+  rsync -a --delete --exclude config.h "$SKETCH/" "$dir/"
   printf '%s\n' "$2" > "$dir/config.h.new"
   if cmp -s "$dir/config.h.new" "$dir/config.h"; then rm "$dir/config.h.new"; else mv "$dir/config.h.new" "$dir/config.h"; fi
   echo "$dir"
@@ -107,6 +120,18 @@ rejects old-style-switch "Old setting found" "$({ base; echo "#define USE_WIFI";
 rejects two-group-with-cash "can't have HAS_CASH 1" "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 1 1 1)"
 rejects two-group-not-160 "needs MACHINE_SIZE 160" "$(config BBKD01 TYPE_TWO_GROUP_160 120 NETWORK_GSM "" "" 1 1 0)"
 rejects two-group-without-rfid "needs HAS_RFID 1" "$(config BBKD01 TYPE_TWO_GROUP_160 160 NETWORK_GSM "" "" 0 1 0)"
+
+echo "== tracker (Diva_GPS_Alarms_Tracker)"
+SKETCH=Diva_GPS_Alarms_Tracker
+build tracker "$(tracker DEMO01 "Diva" 0)"
+build tracker-measurement "$(tracker DEMO01 "Diva" 1)"
+rejects tracker-id-not-set "set MACHINE_ID" "$(tracker CHANGE_ME "Diva" 0)"
+rejects tracker-without-wifi "WIFI_SSID is empty" "$(tracker DEMO01 "" 0)"
+rejects tracker-bad-mode "MEASUREMENT_MODE must be 0" "$(tracker DEMO01 "Diva" 2)"
+rejects tracker-old-setting "Old setting found" "$({ tracker DEMO01 "Diva" 0; echo "#define DIVA_DEVELOPMENT 1"; })"
+
+echo "== shared files are the same in both firmwares"
+if tools/check-shared.sh >/dev/null; then ok "shared files"; else bad "shared files differ (tools/check-shared.sh)"; fi
 
 echo
 echo "passed: $pass  failed: $fail"

@@ -1,4 +1,6 @@
 // WifiClient.h
+// The same file is in All_in_One and Diva_GPS_Alarms_Tracker; keep them
+// identical (tools/check-shared.sh).
 #pragma once
 
 #include <WiFi.h>
