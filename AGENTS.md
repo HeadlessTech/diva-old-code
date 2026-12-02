@@ -214,6 +214,14 @@ free. The boot log prints free heap before/after the display and TLS.
 | 16, 17 | SIM800 modem (Serial2) | same |
 | 25 | composite video (DAC) | same |
 
+`MACHINE_SIZE` only changes which switch columns 2 and 3 read (20-60: their
+own, 21/19/18; 120/160: shared in pairs, 1+2 = 21, 3+4 = 19, 5+6 = 18,
+7+8 = 13). The table is the one the first commit's `All_in_One` used. The
+older sketches in this repo wire some machines differently (e.g.
+`DIva_CASH_keypad`: motors 23/4/2, switches 19/18/13), so a new machine type
+is checked with one dispense per column after flashing (README). A shared
+switch reads "at rest" only when both springs of the pair are at rest.
+
 ## Gotchas
 
 - Machine ID = MQTT client ID = topic part. It must match the VMS dashboard.
@@ -277,8 +285,11 @@ AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): ca
 ## Open questions (hardware team)
 
 - Motor timeout: when a limit switch doesn't trigger in 8-10 s the motor is
-  stopped and the dispense is no longer confirmed (no charge). Is a timeout
-  usually a jam (no product) or a switch fault (product out, then given free
-  and the stock count is one too high)?
+  stopped and the dispense is no longer confirmed (no charge). On MDEMO (a
+  120) both timeouts seen were the shared switch: the other spring of the
+  pair was off its rest position, so the input never read "at rest" and the
+  motor ran about 3 turns. A shorter timeout (turns took 2.5-3.2 s there)
+  would limit that, but needs turn times from other machines first (`Turn:`
+  log lines).
 - Cash: pulses per ten-taka note (the code dispenses at 25 pulses).
 - Two-group board: pull-up resistors on GPIO 34 and 35.
