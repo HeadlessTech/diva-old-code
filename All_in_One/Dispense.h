@@ -129,15 +129,29 @@ bool dispenseProcess(int col) {
 
 #else  // standard machines
 
+// How long the motor runs before the limit switch is first checked: by then the
+// spring must have left its rest position. 1 s, as in every earlier Diva
+// firmware (All_in_One_GSM, the two-group routines, the cash sketches). The
+// 0.5 s this code had was too short on MDEMO (a 120): the switch still read
+// "at rest", so the motor stopped after half a second and gave no pad.
+static const unsigned long MOTOR_START_WAIT_MS = 1000UL;
+
 // Returns whether the turn completed: the limit switch had left its position at
-// the first check and was reached again before the timeout. Reporting only:
-// the motor is driven exactly as before.
+// the first check and was reached again before the timeout.
 bool runMotorSpring(int motorPin, int limitSwitch) {  // spring-type dispense chamber
   delay(20U);
   digitalWrite(motorPin, HIGH);
-  // Wait for the motor to start turning before polling the limit switch.
-  // Use two short loops so we keep calling mqtt.loop() throughout.
-  for (uint8_t i = 0; i < 10; i++) { if (_mqttLoopCallback) _mqttLoopCallback(); delay(50U); }
+  const unsigned long motorOnAt = millis();
+  // Wait for the spring to leave the switch, keeping MQTT alive. The switch is
+  // read here only to log when it was released.
+  long releasedAfterMs = -1;
+  while (millis() - motorOnAt < MOTOR_START_WAIT_MS) {
+    if (_mqttLoopCallback) _mqttLoopCallback();
+    delay(25U);
+    if (releasedAfterMs < 0 && digitalRead(limitSwitch) == LOW) {
+      releasedAfterMs = (long)(millis() - motorOnAt);
+    }
+  }
 
   Serial.printf("MotorPin: %d\nLimit switch: %d\n", motorPin, limitSwitch);
 
@@ -163,14 +177,18 @@ bool runMotorSpring(int motorPin, int limitSwitch) {  // spring-type dispense ch
   // OUTPUT in case the GPIO got flipped back to INPUT by some peripheral driver.
   // pinMode(motorPin, OUTPUT);
   digitalWrite(motorPin, LOW);
+  const unsigned long ranMs = millis() - motorOnAt;
   if (timedOut) {
-    Serial.printf("\nmotor %d TIMEOUT (no limit-switch edge in %lu ms) - forced stop",
+    Serial.printf("\nmotor %d TIMEOUT (no limit-switch edge in %lu ms) - forced stop\n",
                   motorPin, MOTOR_TIMEOUT_MS);
   } else {
     Serial.print("\nmotor ");
     Serial.print(motorPin);
     Serial.println(" stop");
   }
+  // One line per turn, to see the timing margins in the machine's log.
+  Serial.printf("Turn: switch released after %ld ms (-1 = not seen), motor ran %lu ms\n",
+                releasedAfterMs, ranMs);
   return leftSwitch && !timedOut;
 }
 

@@ -41,10 +41,15 @@ Everything that differs between machines is in **one file:
    | `WIFI_SSID`, `WIFI_PASSWORD` | the site's Wi-Fi name and password (Wi-Fi only; `""` on GSM) |
    | `HAS_RFID`, `HAS_BKASH`, `HAS_CASH` | `1` if the machine has that payment, `0` if not |
 
-3. **Flash:** open `All_in_One/All_in_One.ino`, choose board **ESP32 Dev
+3. **Switch the machine's power off**, then plug in the USB cable (the board
+   runs from USB). While the board is flashed or starts up, its motor pins
+   aren't driven and the motors can turn, which moves the springs off their
+   rest position.
+4. **Flash:** open `All_in_One/All_in_One.ino`, choose board **ESP32 Dev
    Module** (default options) and the port, and press Upload.
-4. **Watch the log** in the Serial Monitor (115200 baud). A good start looks
-   like:
+5. **Open the Serial Monitor** (115200 baud) while the machine is still off
+   (opening it restarts the board), **then switch the machine on** and watch
+   the log. A good start looks like:
    ```
    Firmware:      2.0.0 STD Nov 27 2026 10:15:00
    Machine ID:    JJMBRM160
@@ -53,6 +58,33 @@ Everything that differs between machines is in **one file:
    Published status on topic: vms/JJMBRM160/status
    ```
    The machine then shows as online in the dashboard.
+6. **Test every column.** In the dashboard, set the stock of every column to
+   1, then tap a card once per column, at least 5 s apart (the server picks
+   the lowest column that has stock). Each tap must give one pad and the log
+   must show `Dispense Done!`. A column that fails every time is wired
+   differently from the firmware's pin table: report it to the software team.
+
+### Refilling
+
+Leave every spring where its cam presses the limit switch (its rest
+position). On 120 and 160 machines two columns share one limit switch
+(1+2, 3+4, 5+6, 7+8): if one spring is left off its rest position, the other
+column of the pair spins until the 8 s safety stop and can push out several
+pads.
+
+### If a dispense fails
+
+The screen shows "something went wrong" and the card is not charged. The log
+shows why:
+
+- `Turn: switch released after N ms (-1 = not seen), motor ran M ms`: one
+  line per motor turn. A normal turn releases the switch within 1 s and
+  runs about 2.5-3 s.
+- `TIMEOUT ... forced stop` after about 9 s: the limit switch never came back.
+  On a 120 or 160 machine, check that the other spring of the pair is at rest
+  (see Refilling); otherwise the switch or its wire.
+- `Dispense FAILED` with `switch released after -1 ms`: the spring didn't
+  leave the switch within 1 s: the motor didn't turn (jam, wire, motor).
 
 ### If the build stops with an error
 
@@ -77,7 +109,10 @@ The log says why:
 - `MQTT connect failed, state 4` or `5`: the machines' login in
   `All_in_One/broker.h` doesn't match the broker.
 - `MQTT connect failed, state -2`: the broker `iot-mqtt.headless.ltd`
-  couldn't be reached, or the secure (TLS) connection failed.
+  couldn't be reached, or the secure (TLS) connection failed. On Wi-Fi, if
+  this repeats every few minutes while phones near the machine stay online,
+  the Wi-Fi signal inside the cabinet is too weak: move the router closer or
+  use GSM.
 - Connected, but the dashboard shows nothing: the machine ID differs from
   the dashboard.
 

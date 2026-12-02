@@ -131,13 +131,16 @@ Dispense statuses: 200 dispense, 400 unauthorized, 402 card blocked,
   the limit switch had left its rest position at the first check and was
   reached again before the timeout. Otherwise the machine shows "something
   went wrong" and sends a plain sync; the dispense stays unconfirmed (VMS
-  deducts no points or stock and refunds bKash). This only reads what the
-  motor routines already read. **Never change the motor timing** (delays,
-  polling, timeouts, pin order): it is calibrated to the spring shape, and a
-  change can cause stuck or double dispenses.
+  deducts no points or stock and refunds bKash). Standard machines run the
+  motor 1 s before the first switch check (`MOTOR_START_WAIT_MS`), like every
+  earlier Diva firmware; 0.5 s was too short on a 120 (no pad, not confirmed).
+  Each turn logs `Turn: switch released after N ms, motor ran M ms`. Change
+  motor timing only with such logs from real machines: the springs and
+  switches differ per machine, and a wrong value gives stuck or double
+  dispenses.
 - **Card reader:** a new card counts only after two packets in a row (our
   Rdm6300 patch; a single bad packet once passed the checksum). After a card
-  dispense that card is ignored for 15 s (`CARD_COOLDOWN_MS`), other cards
+  dispense that card is ignored for 5 s (`CARD_COOLDOWN_MS`), other cards
   aren't. Taps during a dispense or the cash screens are dropped
   (`flushRfidReader()`).
 - **bKash:** the server sends the dispense command (`"type":"bkash"`) after
@@ -211,10 +214,23 @@ free. The boot log prints free heap before/after the display and TLS.
 | 16, 17 | SIM800 modem (Serial2) | same |
 | 25 | composite video (DAC) | same |
 
+`MACHINE_SIZE` only changes which switch columns 2 and 3 read (20-60: their
+own, 21/19/18; 120/160: shared in pairs, 1+2 = 21, 3+4 = 19, 5+6 = 18,
+7+8 = 13). The table is the one the first commit's `All_in_One` used. The
+older sketches in this repo wire some machines differently (e.g.
+`DIva_CASH_keypad`: motors 23/4/2, switches 19/18/13), so a new machine type
+is checked with one dispense per column after flashing (README). A shared
+switch reads "at rest" only when both springs of the pair are at rest.
+
 ## Gotchas
 
 - Machine ID = MQTT client ID = topic part. It must match the VMS dashboard.
 - Two machines with the same ID knock each other off the broker.
+- The motors can turn while the board is flashed or starts up, because the
+  motor pins aren't driven yet. `setup()` drives them LOW first thing; before
+  that (flashing, bootloader) only the hardware decides, so flash with the
+  machine off, and on a bench with motors don't open the serial port in a
+  way that resets the board (Arduino Serial Monitor does).
 - Two-group stock in VMS must have columns 1-2 as `BELT` and 3-6 as `PANTY`,
   matching the wiring, or a PANTY order runs a BELT motor.
 - `broker.h` holds the shared machine password (committed on purpose: every
@@ -274,8 +290,13 @@ AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): ca
 ## Open questions (hardware team)
 
 - Motor timeout: when a limit switch doesn't trigger in 8-10 s the motor is
-  stopped and the dispense is no longer confirmed (no charge). Is a timeout
-  usually a jam (no product) or a switch fault (product out, then given free
-  and the stock count is one too high)?
+  stopped and the dispense is no longer confirmed (no charge). On MDEMO (a
+  120) both timeouts seen were the shared switch: the other spring of the
+  pair was off its rest position, so the input never read "at rest" and the
+  motor ran about 3 turns. A shorter timeout (turns took 2.5-3.2 s there)
+  would limit that, but needs turn times from other machines first (`Turn:`
+  log lines).
 - Cash: pulses per ten-taka note (the code dispenses at 25 pulses).
 - Two-group board: pull-up resistors on GPIO 34 and 35.
+- Pull-down resistors on the motor driver inputs, so the motors stay off
+  while the board is flashed or in its bootloader.

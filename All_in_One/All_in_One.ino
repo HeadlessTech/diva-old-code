@@ -38,7 +38,7 @@ const unsigned long RFID_DEBOUNCE_MS = 5000;
 // Same-card cool-down: after a card dispense, that card is ignored for this
 // long, so tapping on (the user thinks it didn't work) doesn't give another
 // pad and take more points. Other cards are not affected.
-const unsigned long CARD_COOLDOWN_MS = 15000;
+const unsigned long CARD_COOLDOWN_MS = 5000;
 uint32_t cooldownTag = 0;
 unsigned long cooldownStartedAt = 0;
 
@@ -217,6 +217,16 @@ void monitorHealth() {
 }
 
 void setup() {
+  // Motors off before anything else. Until a motor pin is driven, the motor
+  // driver's input floats and the motor can turn: the springs move whenever
+  // the board starts with the machine powered (flashing, or a restart after a
+  // connection failure). Set the level first, so the pin never drives HIGH.
+  // Flashing and the bootloader come before this: flash with the machine off.
+  for (auto motorPin : motorPins) {
+    digitalWrite(motorPin, LOW);
+    pinMode(motorPin, OUTPUT);
+  }
+
   setCpuFrequencyMhz(240);
   Serial.begin(115200);
 
@@ -255,12 +265,7 @@ void setup() {
   for (auto limitSwitch : motorLimitSwitches) {
     pinMode(limitSwitch, INPUT_PULLUP);
   }
-
-  for (auto motorPin : motorPins) {
-    pinMode(motorPin, OUTPUT);
-    delay(30U);
-    digitalWrite(motorPin, LOW);
-  }
+  // (motor pins: set first thing in setup())
 
   delay(100U);
 
@@ -355,17 +360,19 @@ void loopTwoGroup() {
   sendCurrentStatusInLoop();
 
   if (!globalData.hasStock) {
-    // Non-blocking empty-stock wait. Enter EMPTY_STOCK once (showImage is
-    // expensive) and keep the outer loop alive so monitorHealth,
-    // pickBestClientInLoop, RFID, and push buttons paths all still run.
-    // Auto re-request stock every 30s so the device recovers without a 
-    // reset-button press when the server restocks
+    // Non-blocking empty-stock wait: keep the outer loop alive so
+    // monitorHealth, pickBestClientInLoop, RFID, and push buttons paths all
+    // still run. Auto re-request stock every 30s so the device recovers
+    // without a reset-button press when the server restocks.
+    // The refill screen is asked for on every pass (showImage only draws a
+    // change): the sync reply sets EMPTY_STOCK itself, so drawing it only on
+    // entering EMPTY_STOCK left "collect your pad" on screen.
     GLOBAL_STATE refillState;
     getGlobalState(refillState);
     if (refillState != GLOBAL_STATE::EMPTY_STOCK) {
       setGlobalState(GLOBAL_STATE::EMPTY_STOCK);
-      showImage(refill_t);
     }
+    showImage(refill_t);
 
     mqtt.loop();
     checkButtons();
@@ -513,17 +520,19 @@ void loopStandard() {
     sendCurrentStatusInLoop();
 
     if (!globalData.hasStock) {
-      // Non-blocking empty-stock wait. Enter EMPTY_STOCK once (showImage is
-      // expensive) and keep the outer loop alive so monitorHealth,
-      // pickBestClientInLoop, RFID, and push-button paths all still run.
-      // Auto-re-request stock every 30 s so the device recovers without a
-      // reset-button press when the server restocks.
+      // Non-blocking empty-stock wait: keep the outer loop alive so
+      // monitorHealth, pickBestClientInLoop, RFID, and push-button paths all
+      // still run. Auto-re-request stock every 30 s so the device recovers
+      // without a reset-button press when the server restocks.
+      // The refill screen is asked for on every pass (showImage only draws a
+      // change): the sync reply sets EMPTY_STOCK itself, so drawing it only on
+      // entering EMPTY_STOCK left "collect your pad" on screen.
       GLOBAL_STATE refillState;
       getGlobalState(refillState);
       if (refillState != GLOBAL_STATE::EMPTY_STOCK) {
         setGlobalState(GLOBAL_STATE::EMPTY_STOCK);
-        showImage(refill_t);
       }
+      showImage(refill_t);
 
       mqtt.loop();
       checkResetButton();
