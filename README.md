@@ -41,10 +41,15 @@ Everything that differs between machines is in **one file:
    | `WIFI_SSID`, `WIFI_PASSWORD` | the site's Wi-Fi name and password (Wi-Fi only; `""` on GSM) |
    | `HAS_RFID`, `HAS_BKASH`, `HAS_CASH` | `1` if the machine has that payment, `0` if not |
 
-3. **Flash:** open `All_in_One/All_in_One.ino`, choose board **ESP32 Dev
+3. **Switch the machine's power off**, then plug in the USB cable (the board
+   runs from USB). While the board is flashed or starts up, its motor pins
+   aren't driven and the motors can turn, which moves the springs off their
+   rest position.
+4. **Flash:** open `All_in_One/All_in_One.ino`, choose board **ESP32 Dev
    Module** (default options) and the port, and press Upload.
-4. **Watch the log** in the Serial Monitor (115200 baud). A good start looks
-   like:
+5. **Open the Serial Monitor** (115200 baud) while the machine is still off
+   (opening it restarts the board), **then switch the machine on** and watch
+   the log. A good start looks like:
    ```
    Firmware:      2.0.0 STD Nov 27 2026 10:15:00
    Machine ID:    JJMBRM160
@@ -53,7 +58,7 @@ Everything that differs between machines is in **one file:
    Published status on topic: vms/JJMBRM160/status
    ```
    The machine then shows as online in the dashboard.
-5. **Test every column.** In the dashboard, set the stock of every column to
+6. **Test every column.** In the dashboard, set the stock of every column to
    1, then tap a card once per column, at least 5 s apart (the server picks
    the lowest column that has stock). Each tap must give one pad and the log
    must show `Dispense Done!`. A column that fails every time is wired

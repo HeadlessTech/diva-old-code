@@ -226,6 +226,11 @@ switch reads "at rest" only when both springs of the pair are at rest.
 
 - Machine ID = MQTT client ID = topic part. It must match the VMS dashboard.
 - Two machines with the same ID knock each other off the broker.
+- The motors can turn while the board is flashed or starts up, because the
+  motor pins aren't driven yet. `setup()` drives them LOW first thing; before
+  that (flashing, bootloader) only the hardware decides, so flash with the
+  machine off, and on a bench with motors don't open the serial port in a
+  way that resets the board (Arduino Serial Monitor does).
 - Two-group stock in VMS must have columns 1-2 as `BELT` and 3-6 as `PANTY`,
   matching the wiring, or a PANTY order runs a BELT motor.
 - `broker.h` holds the shared machine password (committed on purpose: every
@@ -293,3 +298,5 @@ AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): ca
   log lines).
 - Cash: pulses per ten-taka note (the code dispenses at 25 pulses).
 - Two-group board: pull-up resistors on GPIO 34 and 35.
+- Pull-down resistors on the motor driver inputs, so the motors stay off
+  while the board is flashed or in its bootloader.

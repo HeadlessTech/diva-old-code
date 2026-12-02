@@ -217,6 +217,16 @@ void monitorHealth() {
 }
 
 void setup() {
+  // Motors off before anything else. Until a motor pin is driven, the motor
+  // driver's input floats and the motor can turn: the springs move whenever
+  // the board starts with the machine powered (flashing, or a restart after a
+  // connection failure). Set the level first, so the pin never drives HIGH.
+  // Flashing and the bootloader come before this: flash with the machine off.
+  for (auto motorPin : motorPins) {
+    digitalWrite(motorPin, LOW);
+    pinMode(motorPin, OUTPUT);
+  }
+
   setCpuFrequencyMhz(240);
   Serial.begin(115200);
 
@@ -255,12 +265,7 @@ void setup() {
   for (auto limitSwitch : motorLimitSwitches) {
     pinMode(limitSwitch, INPUT_PULLUP);
   }
-
-  for (auto motorPin : motorPins) {
-    pinMode(motorPin, OUTPUT);
-    delay(30U);
-    digitalWrite(motorPin, LOW);
-  }
+  // (motor pins: set first thing in setup())
 
   delay(100U);
 
