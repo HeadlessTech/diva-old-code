@@ -131,10 +131,13 @@ Dispense statuses: 200 dispense, 400 unauthorized, 402 card blocked,
   the limit switch had left its rest position at the first check and was
   reached again before the timeout. Otherwise the machine shows "something
   went wrong" and sends a plain sync; the dispense stays unconfirmed (VMS
-  deducts no points or stock and refunds bKash). This only reads what the
-  motor routines already read. **Never change the motor timing** (delays,
-  polling, timeouts, pin order): it is calibrated to the spring shape, and a
-  change can cause stuck or double dispenses.
+  deducts no points or stock and refunds bKash). Standard machines run the
+  motor 1 s before the first switch check (`MOTOR_START_WAIT_MS`), like every
+  earlier Diva firmware; 0.5 s was too short on a 120 (no pad, not confirmed).
+  Each turn logs `Turn: switch released after N ms, motor ran M ms`. Change
+  motor timing only with such logs from real machines: the springs and
+  switches differ per machine, and a wrong value gives stuck or double
+  dispenses.
 - **Card reader:** a new card counts only after two packets in a row (our
   Rdm6300 patch; a single bad packet once passed the checksum). After a card
   dispense that card is ignored for 5 s (`CARD_COOLDOWN_MS`), other cards
