@@ -1,50 +1,61 @@
 #!/usr/bin/env bash
-# Copies the firmware's Arduino libraries into All_in_One/src/ so the sketch
-# builds the same way in the Arduino IDE and with arduino-cli, with nothing to
-# install except the ESP32 board package. Run it only to upgrade a library:
+# Copies the firmwares' Arduino libraries into each sketch's src/ folder, so
+# they build the same way in the Arduino IDE and with arduino-cli, with nothing
+# to install except the ESP32 board package. Run it only to upgrade a library:
 #
 #   tools/vendor-libraries.sh [path-to-Arduino-libraries]   (default ~/Documents/Arduino/libraries)
 #
 # then build every configuration (tools/build-all.sh), test on a board, and
-# commit All_in_One/src/ together with the new src/VERSIONS.txt.
+# commit both src/ folders together with their new src/VERSIONS.txt:
+#
+#   All_in_One/src               the vending firmware's libraries
+#   Diva_GPS_Alarms_Tracker/src  the tracker's: the same PubSubClient and
+#                                patched SSLClient, plus TinyGPSPlus
 #
 # One mechanical change is made to the copies: a library normally has its own
 # folder on the compiler's include path, so it may include its files from
 # anywhere as <ArduinoJson/...> or "inner.h". Inside a sketch's src/ folder it
 # does not, so every include of a library's own file is rewritten to a path
-# relative to the including file. Nothing else is changed.
+# relative to the including file. Apart from that, only the patches below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 LIBS="${1:-$HOME/Documents/Arduino/libraries}"
-DEST=All_in_One/src
-NAMES=(ArduinoJson MultiButton PubSubClient Rdm6300 SSLClient TinyGSM)
+VENDING=All_in_One/src
+VENDING_LIBS=(ArduinoJson MultiButton PubSubClient Rdm6300 SSLClient TinyGSM)
+TRACKER=Diva_GPS_Alarms_Tracker/src
+TRACKER_LIBS=(PubSubClient SSLClient TinyGPSPlus)
 
-for name in "${NAMES[@]}"; do
+for name in "${VENDING_LIBS[@]}" "${TRACKER_LIBS[@]}"; do
   [ -f "$LIBS/$name/library.properties" ] || { echo "missing library: $LIBS/$name" >&2; exit 1; }
 done
 
-rm -rf "${DEST:?}"
-mkdir -p "$DEST"
-echo "# Libraries copied by tools/vendor-libraries.sh. Do not edit by hand." > "$DEST/VERSIONS.txt"
+copy_libs() {  # destination, library names...
+  local dest=$1 name src version url license
+  shift
+  rm -rf "${dest:?}"
+  mkdir -p "$dest"
+  echo "# Libraries copied by tools/vendor-libraries.sh. Do not edit by hand." > "$dest/VERSIONS.txt"
+  for name in "$@"; do
+    src="$LIBS/$name"
+    version=$(grep -m1 '^version=' "$src/library.properties" | cut -d= -f2)
+    url=$(grep -m1 '^url=' "$src/library.properties" | cut -d= -f2)
+    mkdir -p "$dest/$name"
+    cp -R "$src/src/." "$dest/$name/"
+    # TinyGPSPlus has no license file; its license (LGPL 2.1) is in its headers
+    license=$(find "$src" -maxdepth 1 -type f -iname 'licen[cs]e*' | sort | head -1)
+    if [ -n "$license" ]; then cp "$license" "$dest/$name/"; fi
+    rm -f "$dest/$name/CMakeLists.txt"
+    echo "$name $version $url" >> "$dest/VERSIONS.txt"
+  done
+  make_includes_relative "$dest" "$@"
+}
 
-for name in "${NAMES[@]}"; do
-  src="$LIBS/$name"
-  version=$(grep -m1 '^version=' "$src/library.properties" | cut -d= -f2)
-  url=$(grep -m1 '^url=' "$src/library.properties" | cut -d= -f2)
-  mkdir -p "$DEST/$name"
-  cp -R "$src/src/." "$DEST/$name/"
-  license=$(find "$src" -maxdepth 1 -type f -iname 'licen[cs]e*' | sort | head -1)
-  cp "$license" "$DEST/$name/"
-  rm -f "$DEST/$name/CMakeLists.txt"
-  echo "$name $version $url" >> "$DEST/VERSIONS.txt"
-done
-
-python3 - "$DEST" "${NAMES[@]}" <<'PY'
+make_includes_relative() {  # destination, library names...
+  python3 - "$@" <<'PY'
 import os, re, sys
 dest, names = sys.argv[1], sys.argv[2:]
 inc = re.compile(r'^(\s*#\s*include\s*)([<"])([^>"]+)[>"](.*)$')
-total = 0
 for name in names:
     root = os.path.join(dest, name)
     changed = 0
@@ -74,15 +85,16 @@ for name in names:
                 with open(path, "w", errors="surrogateescape") as fh:
                     fh.writelines(out)
     print("  %-13s %d includes made relative" % (name, changed))
-    total += changed
 PY
+}
 
+patch_sslclient() {  # the SSLClient folder
 # Patch: seed SSLClient's TLS random generator from the ESP32 hardware RNG.
 # SSLClient seeds BearSSL (whose only seed it is) with 16 analogRead()s of the
 # pin given to its constructor. The firmware passed A5 = GPIO 33, which is the
 # column-6 motor pin: every TLS connection switched that motor pin to an
 # analog input, and the "random" bytes were readings of a pin held LOW.
-python3 - "$DEST/SSLClient/SSLClient.cpp" <<'PY'
+python3 - "$1/SSLClient.cpp" <<'PY'
 import re, sys
 p = sys.argv[1]
 s = open(p).read()
@@ -112,7 +124,7 @@ PY
 # is this small, so the split is made here: receive 1451 bytes (a 512-byte
 # record + 325 overhead fits), send 597 (512 + 85). BearSSL then negotiates
 # 512-byte records. Same 2 KB, no extra memory.
-python3 - "$DEST/SSLClient/SSLClient.cpp" <<'PY'
+python3 - "$1/SSLClient.cpp" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
@@ -144,7 +156,7 @@ PY
 # reconnect, when the broker delivers the queued messages at once. WiFi writes
 # go out at once and TinyGSM's flush() only waits for sending, so nothing needs
 # the call. The flush() in stop() stays (discarding while closing is right).
-python3 - "$DEST/SSLClient/SSLClient.cpp" <<'PY'
+python3 - "$1/SSLClient.cpp" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
@@ -158,13 +170,18 @@ s = s.replace(old, new)
 open(p, "w").write(s)
 print("  SSLClient     patched: no flush() after sending a record")
 PY
+}
+
+echo "Copying into $VENDING:"
+copy_libs "$VENDING" "${VENDING_LIBS[@]}"
+patch_sslclient "$VENDING/SSLClient"
 
 # Patch: accept a new card only when two card packets in a row carry it. The
 # RDM6300 sends a packet about every 65 ms while a card is near, so this adds
 # about 65 ms. A board test read card 12726437 once as 12726272 with a valid
 # checksum; a single bad packet like that is now ignored. Packets of the card
 # already being read are taken as before.
-python3 - "$DEST/Rdm6300" <<'PY'
+python3 - "$VENDING/Rdm6300" <<'PY'
 import sys
 d = sys.argv[1]
 p = d + "/rdm6300.cpp"
@@ -194,5 +211,14 @@ open(p, "w").write(s.replace(old, new))
 print("  Rdm6300       patched: a new card needs two packets in a row")
 PY
 
-echo "Copied into $DEST:"
-sed 1d "$DEST/VERSIONS.txt"
+echo "Copying into $TRACKER:"
+copy_libs "$TRACKER" "${TRACKER_LIBS[@]}"
+patch_sslclient "$TRACKER/SSLClient"
+
+for dest in "$VENDING" "$TRACKER"; do
+  echo "Copied into $dest:"
+  sed 1d "$dest/VERSIONS.txt"
+done
+
+# the two firmwares' shared files and libraries must stay identical
+tools/check-shared.sh

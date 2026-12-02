@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Builds the All_in_One firmware with arduino-cli, as configured in
 # All_in_One/config.h, and optionally flashes it and shows the serial log.
+# With -t, the GPS and alarm tracker (Diva_GPS_Alarms_Tracker) instead.
 #
 #   tools/build.sh                     build only
 #   tools/build.sh -p /dev/cu.usbserial-0001          build and flash
 #   tools/build.sh -p /dev/cu.usbserial-0001 -m       build, flash, show the log
+#   tools/build.sh -t -p /dev/cu.usbserial-0001 -m    the same for the tracker
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,11 +14,12 @@ FQBN=esp32:esp32:esp32           # "ESP32 Dev Module", default options
 CORE_VERSION=2.0.17
 INDEX_URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
 
-port="" monitor=0 build_path=""
+port="" monitor=0 build_path="" sketch=All_in_One
 while [ $# -gt 0 ]; do
   case "$1" in
     -p) port="$2"; shift 2 ;;
     -m) monitor=1; shift ;;
+    -t) sketch=Diva_GPS_Alarms_Tracker; shift ;;
     --build-path) build_path="$2"; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -34,7 +37,7 @@ fi
 args=(compile --fqbn "$FQBN" --warnings default)
 [ -n "$build_path" ] && args+=(--build-path "$build_path")
 [ -n "$port" ] && args+=(--upload --port "$port")
-arduino-cli "${args[@]}" All_in_One
+arduino-cli "${args[@]}" "$sketch"
 
 if [ -n "$port" ] && [ "$monitor" = 1 ]; then
   echo "Showing the machine's log (Ctrl+C to stop) ..."

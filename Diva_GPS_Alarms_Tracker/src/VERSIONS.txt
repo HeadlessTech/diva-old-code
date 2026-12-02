@@ -1,0 +1,4 @@
+# Libraries copied by tools/vendor-libraries.sh. Do not edit by hand.
+PubSubClient 2.8 http://pubsubclient.knolleary.net
+SSLClient 1.6.11 https://github.com/OPEnSLab-OSU/SSLClient
+TinyGPSPlus 1.0.3 https://github.com/mikalhart/TinyGPSPlus
