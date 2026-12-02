@@ -355,17 +355,19 @@ void loopTwoGroup() {
   sendCurrentStatusInLoop();
 
   if (!globalData.hasStock) {
-    // Non-blocking empty-stock wait. Enter EMPTY_STOCK once (showImage is
-    // expensive) and keep the outer loop alive so monitorHealth,
-    // pickBestClientInLoop, RFID, and push buttons paths all still run.
-    // Auto re-request stock every 30s so the device recovers without a 
-    // reset-button press when the server restocks
+    // Non-blocking empty-stock wait: keep the outer loop alive so
+    // monitorHealth, pickBestClientInLoop, RFID, and push buttons paths all
+    // still run. Auto re-request stock every 30s so the device recovers
+    // without a reset-button press when the server restocks.
+    // The refill screen is asked for on every pass (showImage only draws a
+    // change): the sync reply sets EMPTY_STOCK itself, so drawing it only on
+    // entering EMPTY_STOCK left "collect your pad" on screen.
     GLOBAL_STATE refillState;
     getGlobalState(refillState);
     if (refillState != GLOBAL_STATE::EMPTY_STOCK) {
       setGlobalState(GLOBAL_STATE::EMPTY_STOCK);
-      showImage(refill_t);
     }
+    showImage(refill_t);
 
     mqtt.loop();
     checkButtons();
@@ -513,17 +515,19 @@ void loopStandard() {
     sendCurrentStatusInLoop();
 
     if (!globalData.hasStock) {
-      // Non-blocking empty-stock wait. Enter EMPTY_STOCK once (showImage is
-      // expensive) and keep the outer loop alive so monitorHealth,
-      // pickBestClientInLoop, RFID, and push-button paths all still run.
-      // Auto-re-request stock every 30 s so the device recovers without a
-      // reset-button press when the server restocks.
+      // Non-blocking empty-stock wait: keep the outer loop alive so
+      // monitorHealth, pickBestClientInLoop, RFID, and push-button paths all
+      // still run. Auto-re-request stock every 30 s so the device recovers
+      // without a reset-button press when the server restocks.
+      // The refill screen is asked for on every pass (showImage only draws a
+      // change): the sync reply sets EMPTY_STOCK itself, so drawing it only on
+      // entering EMPTY_STOCK left "collect your pad" on screen.
       GLOBAL_STATE refillState;
       getGlobalState(refillState);
       if (refillState != GLOBAL_STATE::EMPTY_STOCK) {
         setGlobalState(GLOBAL_STATE::EMPTY_STOCK);
-        showImage(refill_t);
       }
+      showImage(refill_t);
 
       mqtt.loop();
       checkResetButton();
