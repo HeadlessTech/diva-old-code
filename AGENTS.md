@@ -248,8 +248,10 @@ AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): ca
   needs a rule letting `vms` publish to `vms/+/tracker` (repo iot-mqtt).
   No last will, status, subscriptions or ping: those are the vending board's.
 - **QoS 0**, like everything the vending board publishes (PubSubClient
-  can't publish QoS 1). `publishTracker()` flushes SSLClient and counts a
-  message as sent only once it has left the board.
+  can't publish QoS 1). `publishTracker()` runs `mqtt.loop()` after
+  publishing, which makes SSLClient send the buffered data. Never call
+  `sslClient->flush()` for this: it waits for data from the broker, which a
+  QoS 0 publish never gets, times out after 30 s and breaks the connection.
 - **GPS:** one message right after connecting (with or without a fix), the
   first fix as soon as there is one, then every 15 minutes. Nothing is
   queued while offline. The VMS ignores messages without a fix.
