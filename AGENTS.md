@@ -137,7 +137,7 @@ Dispense statuses: 200 dispense, 400 unauthorized, 402 card blocked,
   change can cause stuck or double dispenses.
 - **Card reader:** a new card counts only after two packets in a row (our
   Rdm6300 patch; a single bad packet once passed the checksum). After a card
-  dispense that card is ignored for 15 s (`CARD_COOLDOWN_MS`), other cards
+  dispense that card is ignored for 5 s (`CARD_COOLDOWN_MS`), other cards
   aren't. Taps during a dispense or the cash screens are dropped
   (`flushRfidReader()`).
 - **bKash:** the server sends the dispense command (`"type":"bkash"`) after

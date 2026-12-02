@@ -38,7 +38,7 @@ const unsigned long RFID_DEBOUNCE_MS = 5000;
 // Same-card cool-down: after a card dispense, that card is ignored for this
 // long, so tapping on (the user thinks it didn't work) doesn't give another
 // pad and take more points. Other cards are not affected.
-const unsigned long CARD_COOLDOWN_MS = 15000;
+const unsigned long CARD_COOLDOWN_MS = 5000;
 uint32_t cooldownTag = 0;
 unsigned long cooldownStartedAt = 0;
 
