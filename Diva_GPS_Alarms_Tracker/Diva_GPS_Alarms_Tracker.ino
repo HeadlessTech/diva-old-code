@@ -141,7 +141,8 @@ void printStatus() {
   snprintf(line, sizeof line, "[Status] MPU %s, %s, WiFi %s, MQTT %s, heap %u KB",
            detectorStateName(antiTheftState()), gpsText, wifi, mqtt.connected() ? "up" : "down",
            (unsigned)(ESP.getFreeHeap() / 1024));
-  Serial.println(line);
+  // one write, so the sensor task's lines can't land in the middle
+  Serial.printf("%s\n", line);
 }
 
 // --------------------------------------------------------------------------

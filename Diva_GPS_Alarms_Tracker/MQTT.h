@@ -92,11 +92,15 @@ bool keepConnected() {
   return false;
 }
 
-// Publishes on the tracker topic. True once the message has left the board:
-// SSLClient holds written data until it is flushed.
+// Publishes on the tracker topic. SSLClient holds written data until its
+// engine runs again; mqtt.loop() runs it and sends the data without waiting
+// for anything back (as All_in_One does after publishing). Not
+// sslClient->flush(): that waits for data from the broker, which never comes
+// for a QoS 0 publish, so it timed out after 30 s and broke the connection.
+// False if the connection broke while sending.
 bool publishTracker(const char* payload) {
   if (!mqtt.connected()) return false;
   if (!mqtt.publish(trackerTOPIC, payload)) return false;
-  sslClient->flush();
-  return sslClient->getWriteError() == 0 && mqtt.connected();
+  mqtt.loop();
+  return mqtt.connected();
 }

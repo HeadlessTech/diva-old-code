@@ -23,7 +23,8 @@ constexpr UBaseType_t kTaskPriority = 2;
 
 // Detection tuning, unchanged from the first tracker code. Too sensitive for
 // a machine in use (door, refill, motor): to be set from recordings.
-constexpr float kStillGyroDps = 3.0f;
+// Still = rotation changes by at most this between two samples (10 ms)
+constexpr float kStillGyroDeltaDps = 3.0f;
 constexpr float kStillAccelDeltaG = 0.04f;
 constexpr float kCalibMaxAccelStdG = 0.04f;
 constexpr float kCalibMaxGyroStdDps = 1.0f;
@@ -171,15 +172,23 @@ bool readingsStable(const RunningStats &stats) {
   return true;
 }
 
+// A gyro reads a few dps even when still (its zero-rate offset; 4.6 dps on
+// the test board), so stillness is judged by how much the readings change
+// between samples, not by their absolute value. The calibration's baseline
+// then removes the offset.
 bool stationarySample(const Sample &sample, const Sample &previous,
                       bool havePrevious) {
   float accelDelta[3] = {};
-  for (uint8_t i = 0; i < 3; ++i)
+  float gyroDelta[3] = {};
+  for (uint8_t i = 0; i < 3; ++i) {
     accelDelta[i] = sample.axis[i] - previous.axis[i];
+    gyroDelta[i] = sample.axis[i + 3] - previous.axis[i + 3];
+  }
   const float accelMagnitude = magnitude3(sample.axis);
-  return magnitude3(sample.axis + 3) <= kStillGyroDps &&
-         accelMagnitude >= 0.7f && accelMagnitude <= 1.3f &&
-         (!havePrevious || magnitude3(accelDelta) <= kStillAccelDeltaG);
+  return accelMagnitude >= 0.7f && accelMagnitude <= 1.3f &&
+         (!havePrevious ||
+          (magnitude3(accelDelta) <= kStillAccelDeltaG &&
+           magnitude3(gyroDelta) <= kStillGyroDeltaDps));
 }
 
 void finishCalibration() {
