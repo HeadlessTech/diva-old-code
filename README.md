@@ -10,8 +10,9 @@ server live (card, bKash, cash):
 machines have: it sends the machine's GPS position and vandalism alarms
 over Wi-Fi (see [Flashing a tracker](#flashing-a-tracker)).
 
-The other folders are older firmwares for cash/offline machines that upload
-over HTTP; they are not part of this setup. `All_in_One_Weird` is
+The other folders are older standalone firmwares (cash, keypad, push
+button, offline card) that don't connect to the VMS; they are not part of
+this setup. `All_in_One_Weird` is
 deprecated (see its `DEPRECATED.md`).
 
 ## Flashing a machine

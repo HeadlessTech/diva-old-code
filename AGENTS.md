@@ -1,30 +1,108 @@
 # AGENTS.md
 
 Guide for developers and AI agents working on this repository. `README.md`
-is the production team's flashing guide. This file covers how the firmware
-works and how to change it safely.
+is the production team's flashing guide. This file covers what each folder
+is, how the firmware works and how to change it safely.
 
 ## Context
 
 Diva sanitary pad vending machines run on an ESP32 (ESP32 Dev Module) with a
 composite-video screen, motors with limit switches, and optional RFID card
 reader, bKash QR payment (server side) and cash note acceptor. They talk to
-the **VMS server** (repo `HeadlessTech/vms`, see its `AGENTS.md`) over
-**MQTT with TLS** through our Mosquitto broker **`iot-mqtt.headless.ltd:8883`**
-(repo `HeadlessTech/iot-mqtt`), over a SIM800 GSM modem or Wi-Fi.
-
-**`All_in_One`** is the one firmware for every live machine: standard sizes
-20/40/60/120/160 and the two-group 160 (`MACHINE_TYPE TYPE_TWO_GROUP_160`).
-`All_in_One_Weird` is deprecated (merged in). The other folders are older
-cash/offline firmwares that upload over HTTP; leave them alone unless asked.
-
-**`Diva_GPS_Alarms_Tracker`** is the firmware of the optional second ESP32
-in a machine: GPS position and vandalism alarms over Wi-Fi, connected the
-same way as `All_in_One` (see [GPS and alarm tracker](#gps-and-alarm-tracker)).
+the **VMS server** over **MQTT with TLS** through our Mosquitto broker
+**`iot-mqtt.headless.ltd:8883`**, over a SIM800 GSM modem or Wi-Fi.
 
 Machines handle money and people's access to products: keep changes small,
 build every configuration, and test on a board before anything is flashed to
 a machine. Never change the message formats without the matching VMS change.
+
+## Goals
+
+- **One firmware for every live machine** (`All_in_One`): every size, every
+  payment mix and the two-group machine from the same code. The production
+  team edits only `config.h` and flashes with the Arduino IDE; a wrong
+  setting stops the build with a message that names it.
+- **Never dispense twice, never charge for nothing:** a dispense is
+  confirmed to the server only after every motor turn completed; a repeated
+  command is ignored.
+- **Machines stay online on their own:** GSM or Wi-Fi, recover from broken
+  connections by restarting, no manual reset in the field.
+- **Tracker** (`Diva_GPS_Alarms_Tracker`): the machine's GPS position on the
+  dashboard map, and vandalism alarms that are rare and certain. A false
+  alarm is worse than a missed light hit (see
+  [GPS and alarm tracker](#gps-and-alarm-tracker)).
+- **Planned:** board health in the `/status` heartbeat (uptime, restart
+  cause, free heap, signal) stored by the VMS; remote firmware updates
+  (needs flash space, see [Memory](#memory-the-main-constraint)).
+
+## Folders
+
+| Folder | What it is | State |
+|---|---|---|
+| `All_in_One/` | Vending firmware 2.0 for every live machine: standard 20/40/60/120/160 and the two-group 160 (BELT/PANTY). Card, bKash and cash over MQTT to the VMS. | **Current and polished.** Running on field machines. All work on vending goes here. Built and host-tested by CI. |
+| `Diva_GPS_Alarms_Tracker/` | Firmware 1.0 of the optional second ESP32 in a machine: GPS receiver + MPU6050 accelerometer, sends positions and vandalism alarms over Wi-Fi. | **Current, in progress.** Connection and GPS work (board-tested). Alarm detection is untuned and too sensitive: don't enable alarms for a real site until it is tuned from recordings. Built by CI. |
+| `tools/` | Build, flash, test and library scripts, and `sensor_lab.py` (tracker sensor recordings). | Current. |
+| `tests/host/` | Firmware logic tests that run on the computer, with small ESP32 stand-ins in `stubs/`. | Current. Run by CI. |
+| `.github/workflows/firmware.yml` | CI: ShellCheck, host tests, `tools/build-all.sh`. | Current. |
+| `build/` | Build output (gitignored): `build-all/`, `host-tests/`, and `hwtest/` bench builds with real machine IDs and Wi-Fi. | Local only. |
+| `All_in_One_Weird/` | The two-group 160 firmware on AWS IoT. | **Deprecated.** Building it stops with an `#error` (see its `DEPRECATED.md`). Everything it did is in `All_in_One` (`TYPE_TWO_GROUP_160`). Reference only. |
+| `DIva_CASH_160/` | Standalone cash machine: push the button, insert ten-taka notes, one pad. No network. Composite display, round-robin columns counted in EEPROM, `totalColumn 1` as committed. | **Legacy, untouched.** Not built by CI. Own pin table (switches 21/19/18/13 with columns 3-4 on 18 and 5-8 on 13). |
+| `DIva_CASH_160_Weird/` | Standalone cash machine with two product types: LARGE in columns 1-2 (two motors per column, top button GPIO 34) and NORMAL in columns 3-6 (button GPIO 39), 20 per column, two reset buttons (36, 5), stock per type in EEPROM. Limit switches 5-6 on GPIO 16/17. No network. | **Legacy, untouched.** Not built by CI. |
+| `Diva_CASH_160_Weird_15/` | Same as `DIva_CASH_160_Weird`, except LARGE columns hold 15 pads. | **Legacy, untouched.** Not built by CI. |
+| `DIva_CASH_keypad/` | Standalone cash machine, 3 columns, plus an admin keypad (PCF8574) and OLED: PIN-gated free dispense, PIN change with `*6969#`. Has its own `README.md`. | **Legacy, untouched.** Not built by CI. Motors 23/4/2, switches 19/18/13. |
+| `Diva_Keypad/` | PIN-only machine (no cash, no button, OLED only), 160 = 8 columns, derived from `DIva_CASH_keypad`. Has its own `README.md`. | **Legacy.** Not built by CI. As committed, `#define TEST 1` is on (1 pad per column): comment it out before a real flash. |
+| `Diva_Cash_RFID_Offline_160/` | Offline cash + card machine on `All_in_One`'s structure (display, `Global.h`, `FeatureCash.h`): **any** card tap dispenses (no card list, no server), stock counted in EEPROM. `MACHINE_ID "BAIO20"`, `MACHINE_SIZE 60` hard-coded. | **Legacy.** Not built by CI. Needs the PinButton and Rdm6300 libraries installed in the Arduino IDE (not vendored). |
+| `DIva_PUSH_160_With_Display/` | Free push-button machine (no payment), composite display, 3 columns, EEPROM counters. | **Legacy, untouched.** Not built by CI. |
+
+None of the legacy folders talk to a network. Leave them alone unless asked;
+they use their own pin tables, so never copy pins between them and
+`All_in_One`. The VMS's HTTP sync endpoints (`/machine/sync/...`) aren't
+used by any firmware in this repo.
+
+## Related repos
+
+The repos are checked out next to each other (on this Mac under
+`/Users/tom/headless/`):
+
+| Repo | Local path | What it is |
+|---|---|---|
+| **VMS** `HeadlessTech/vms` | `../vms` (`/Users/tom/headless/diva/vms`) | The server and dashboard. Read its `AGENTS.md` before changing anything the machines send or receive. |
+| **Broker** `HeadlessTech/iot-mqtt` | `/Users/tom/headless/IOT/iot-mqtt` | Mosquitto config, logins and topic rules (ACL), our CA (`scripts/make-ca.sh`). A new topic needs a rule there. |
+| **Display app** `HeadlessTech/diva_android_display_app_rn` | `../diva_android_display_app_rn` | React Native app on the Android screen of some machines: plays the institution's video, polls the VMS `GET /machine/display-video/metadata/:pid`. No link to this firmware. |
+
+**About the VMS** (TypeScript on Bun/Node, Hono, MongoDB, React dashboard;
+production `vms.headless.ltd`, deployed by Coolify when a PR merges into
+`main`):
+
+- It is the other half of the [server contract](#server-contract-dont-change-without-vms):
+  `src/server/services/mqtt/client.ts` (topics, routing),
+  `src/server/routes/dispense/` (authorizes card/cash requests, sends and
+  resends dispense commands, confirms on sync), `src/server/routes/payment/`
+  (bKash checkout, pings the machine first), `src/server/routes/tracker/`
+  (tracker messages), `src/server/services/locks/stock.lock.ts` (columns
+  reserved while a dispense is open).
+- Its integration tests (`tests/integration/`, Docker) run a simulated
+  machine, `tests/integration/helpers/machine.ts`, that sends exactly this
+  firmware's messages. When a message changes here, change that helper and
+  its tests in the same step.
+- The dashboard holds what the firmware doesn't: machine IDs, stock per
+  column (the column count comes from there, not from `MACHINE_SIZE`),
+  sizes and prices, cards, limits, and the institution switches for GPS
+  tracking and the alarm center.
+
+## Working here
+
+- A branch per change, a PR into `main`; the user reviews and merges.
+- Per-machine configs (real `MACHINE_ID`, Wi-Fi name and password) go on a
+  `machine/<ID>` branch on top of `main` (e.g. `machine/MDEMO`). Those
+  branches are flashed from, rebased when `main` changes, and **never
+  merged**: `main` keeps `CHANGE_ME`, so a flash from `main` can't produce a
+  second machine with the same ID.
+- Flash a vending board only with the machine's power off. The tracker has
+  no motors.
+- Test machine: DEMO01 in the "Office demo" institution (production VMS;
+  there is no staging server). MDEMO ("Mohammadpur Demo") is a real 120
+  machine used for board tests, with a tracker inside.
 
 ## Layout (`All_in_One/`)
 
@@ -132,9 +210,10 @@ Dispense statuses: 200 dispense, 400 unauthorized, 402 card blocked,
   reached again before the timeout. Otherwise the machine shows "something
   went wrong" and sends a plain sync; the dispense stays unconfirmed (VMS
   deducts no points or stock and refunds bKash). Standard machines run the
-  motor 1 s before the first switch check (`MOTOR_START_WAIT_MS`), like every
-  earlier Diva firmware; 0.5 s was too short on a 120 (no pad, not confirmed).
-  Each turn logs `Turn: switch released after N ms, motor ran M ms`. Change
+  motor 1 s before the first switch check (`MOTOR_START_WAIT_MS`); 0.5 s is
+  too short (no pad, not confirmed).
+  Each turn logs `Turn: switch released after N ms, motor ran M ms`
+  (from rest the switch releases after about 0.45-0.75 s). Change
   motor timing only with such logs from real machines: the springs and
   switches differ per machine, and a wrong value gives stuck or double
   dispenses.
@@ -187,17 +266,17 @@ free. The boot log prints free heap before/after the display and TLS.
   the past (iot-mqtt `scripts/make-ca.sh` does).
 - **Our patches to SSLClient** (`tools/vendor-libraries.sh`, each explained
   there):
-  - the TLS random generator is seeded from the ESP32 hardware RNG. Upstream
-    reads an analog pin; the firmware used to pass A5 = GPIO 33, the column-6
-    motor pin. Never pass a pin that's in use.
+  - the TLS random generator is seeded from the ESP32 hardware RNG instead
+    of an analog pin. Never pass a pin to SSLClient: A5 = GPIO 33 is the
+    column-6 motor pin.
   - full duplex with separate receive and send buffers. With one shared
     buffer, sending (every MQTT acknowledgement) threw away received data
     that was still unread. BearSSL's own split overlaps the halves at 2 KB.
   - no `flush()` after sending a record: on the ESP32 `WiFiClient::flush()`
-    discards received data. Together these broke the connection ("invalid
-    padding, or the record MAC is not correct") whenever the broker sent
-    while the machine sent, worst after a reconnect, when queued messages
-    arrive at once: the machine then stayed stuck reconnecting.
+    discards received data. Without these two the connection breaks
+    ("invalid padding, or the record MAC is not correct") whenever the broker
+    and the machine send at the same time, worst after a reconnect, when
+    queued messages arrive at once.
   - Test: send a burst of QoS 1 messages to a test machine, while it is
     connected and while it reboots (queued); all must arrive.
 
@@ -216,10 +295,9 @@ free. The boot log prints free heap before/after the display and TLS.
 
 `MACHINE_SIZE` only changes which switch columns 2 and 3 read (20-60: their
 own, 21/19/18; 120/160: shared in pairs, 1+2 = 21, 3+4 = 19, 5+6 = 18,
-7+8 = 13). The table is the one the first commit's `All_in_One` used. The
-older sketches in this repo wire some machines differently (e.g.
-`DIva_CASH_keypad`: motors 23/4/2, switches 19/18/13), so a new machine type
-is checked with one dispense per column after flashing (README). A shared
+7+8 = 13). The legacy sketches in this repo wire some machines differently
+(e.g. `DIva_CASH_keypad`: motors 23/4/2, switches 19/18/13), so a machine is
+checked with one dispense per column after flashing (README). A shared
 switch reads "at rest" only when both springs of the pair are at rest.
 
 ## Gotchas
@@ -282,10 +360,30 @@ AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): ca
 - **Detection:** baseline while still (500 samples within 20 s), suspicious =
   deviation over max(noise floor, 8 x calibration noise), alarm = 20 of the
   last 30 samples (0.3 s), then cooldown 5 s and a new baseline once still.
-  The thresholds are the first code's and **too sensitive for a machine in
-  use** (door, refill, motor). Tune them from recordings: flash with
+  The thresholds are untuned and **too sensitive for a machine in use**
+  (door, refill, motor). Tune them from recordings: flash with
   `MEASUREMENT_MODE 1` (no alarms; every sample as a 13-column CSV line) and
   record labelled scenarios with `tools/sensor_lab.py`.
+- **What the alarm detection must meet** (decided with the user; the design
+  comes after recordings of quiet, door, dispense, refill, light hits and
+  vandalism in a real machine):
+  - An alarm must be rare and certain: a light accidental hit, the door,
+    a refill or a dispense never raises one. No single-impact alarms.
+  - No per-machine calibration or detection test: it must scale to every
+    machine.
+  - Machines stand on the floor, hang on a wall or are mounted, and the
+    sensor's orientation and tilt differ between machines and can change:
+    use orientation-independent features (deviation from the learned
+    gravity vector, gyro magnitude, tilt change against the baseline).
+  - The ESP does all the signal processing and sends only rare events;
+    no sensor streaming, and the server's work per message stays trivial.
+  - Possible later: a threshold as an institution setting in the VMS, and a
+    door switch so an unlock card explains a door opening.
+- **Mounting:** the sensor is screwed rigidly to the cabinet body or circuit
+  box, not to the door (a hinged door doesn't pass vibration to the body)
+  and not on foam or tape.
+- **GPS antenna:** inside a steel cabinet the receiver sees 0-2 satellites;
+  it needs an external antenna outside the metal or a spot with sky view.
 - **Pins:** GPS TX -> GPIO 16 (RX2), GPS RX -> 17 (TX2); MPU6050 SDA 21,
   SCL 22, address 0x68.
 
@@ -298,7 +396,13 @@ AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): ca
   motor ran about 3 turns. A shorter timeout (turns took 2.5-3.2 s there)
   would limit that, but needs turn times from other machines first (`Turn:`
   log lines).
-- Cash: pulses per ten-taka note (the code dispenses at 25 pulses).
+- Cash: pulses per ten-taka note (the code dispenses at 25 pulses; one note
+  on MDEMO counted only 23 and timed out without a pad). The cash counting
+  code stays as it is unless the user decides otherwise.
 - Two-group board: pull-up resistors on GPIO 34 and 35.
 - Pull-down resistors on the motor driver inputs, so the motors stay off
-  while the board is flashed or in its bootloader.
+  while the board is flashed or in its bootloader. Low priority: a power cut
+  and power on never moves the motors; flashing or pressing EN with the
+  machine on can.
+- Which field machines are wired like a legacy sketch instead of the
+  `All_in_One` pin table (shows as every dispense on a column failing).
