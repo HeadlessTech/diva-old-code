@@ -1,0 +1,3 @@
+# Libraries copied by tools/vendor-libraries.sh. Do not edit by hand.
+MultiButton 1.3.0 https://github.com/poelstra/arduino-multi-button/
+Rdm6300 2.0.0 https://github.com/arduino12/rdm6300
