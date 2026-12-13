@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Builds the All_in_One firmware with arduino-cli, as configured in
 # All_in_One/config.h, and optionally flashes it and shows the serial log.
-# With -t, the GPS and alarm tracker (Diva_GPS_Alarms_Tracker) instead.
+# With -t, the GPS and alarm tracker (Diva_GPS_Alarms_Tracker) instead; with
+# -o, the offline two-product machine (Diva_Cash_RFID_Offline_2_Product_120).
 #
 #   tools/build.sh                     build only
 #   tools/build.sh -p /dev/cu.usbserial-0001          build and flash
 #   tools/build.sh -p /dev/cu.usbserial-0001 -m       build, flash, show the log
 #   tools/build.sh -t -p /dev/cu.usbserial-0001 -m    the same for the tracker
+#   tools/build.sh -o -p /dev/cu.usbserial-0001 -m    the same for the offline machine
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,6 +22,7 @@ while [ $# -gt 0 ]; do
     -p) port="$2"; shift 2 ;;
     -m) monitor=1; shift ;;
     -t) sketch=Diva_GPS_Alarms_Tracker; shift ;;
+    -o) sketch=Diva_Cash_RFID_Offline_2_Product_120; shift ;;
     --build-path) build_path="$2"; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac

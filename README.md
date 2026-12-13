@@ -10,6 +10,10 @@ server live (card, bKash, cash):
 machines have: it sends the machine's GPS position and vandalism alarms
 over Wi-Fi (see [Flashing a tracker](#flashing-a-tracker)).
 
+**`Diva_Cash_RFID_Offline_2_Product_120`** is for the offline 120 machine with two
+products, PANTY and BELT, paid with a 10 Tk note or a card (see
+[Flashing an offline two-product machine](#flashing-an-offline-two-product-machine)).
+
 The other folders are older standalone firmwares (cash, keypad, push
 button, offline card) that don't connect to the VMS; they are not part of
 this setup. `All_in_One_Weird` is
@@ -154,6 +158,55 @@ The position shows on the dashboard map once GPS tracking is switched on
 for the institution (super admin). Wiring: GPS TX -> GPIO 16, GPS RX ->
 GPIO 17, MPU6050 SDA -> GPIO 21, SCL -> GPIO 22, common ground.
 
+## Flashing an offline two-product machine
+
+The 120 cabinet with two products and no network: **PANTY** in the top row
+(columns 1 and 2), **BELT** in rows 2 and 3 (columns 3 and 4, two springs per
+piece). The customer presses the product's button, then inserts a 10 Tk note
+(or taps a card) and gets one piece. Without a network the machine counts its
+own stock, and each product has a restock button inside the machine.
+
+1. **Edit `Diva_Cash_RFID_Offline_2_Product_120/config.h`:**
+
+   | Setting | What to put |
+   |---|---|
+   | `HAS_CASH`, `HAS_RFID` | `1` if the machine has the note acceptor / card reader, `0` if not. Offline, **any** card dispenses. |
+   | `PANTY_PER_COLUMN`, `BELT_PER_COLUMN` | pieces in a full column of that product, e.g. `20` or `15` |
+
+2. **Switch the machine's power off** (see [Flashing a machine](#flashing-a-machine)),
+   open `Diva_Cash_RFID_Offline_2_Product_120/Diva_Cash_RFID_Offline_2_Product_120.ino`,
+   board **ESP32 Dev Module**, the port, Upload.
+3. **Open the Serial Monitor** (115200 baud), **then switch the machine on**.
+   A good start looks like:
+   ```
+   Firmware:      1.0.0 OFF2P Dec 13 2026 10:15:00
+   Payment:       cash yes, card no
+   PANTY          columns 1-2, 20 per column, button 39, restock 36
+   BELT           columns 3-4, 15 per column, button 34, restock 26
+   ...
+   PANTY: no saved stock for this setting: fill it and press its restock button
+   ```
+4. **Fill both products, then press each product's restock button once**
+   (a short press is enough). The screen shows "Sync Completed" and the log
+   `PANTY restocked` / `BELT restocked`. A newly flashed machine shows
+   "Please Refill" until then; so does a product whose `*_PER_COLUMN` was
+   changed.
+5. **Test both products:** one sale each. The log shows the column and
+   `Dispense Done!`. Columns 2 and 4 are used once columns 1 and 3 are empty.
+
+### Refilling (offline two-product machine)
+
+Fill the product completely, then press its restock button: it marks that
+product full, whatever was left. Leave every spring at rest. Columns 1 and 2
+share one limit switch: if one of their springs is left off its rest
+position, the other column spins until the safety stop.
+
+A failed dispense ("something went wrong") isn't counted: the next sale tries
+the same column. The note was taken (no refund offline). The log explains it
+with the same `Turn:` lines as on the online machines (see
+[If a dispense fails](#if-a-dispense-fails)). A note the machine didn't count
+shows as `Note not counted: N pulses (25 needed)`.
+
 ## Testing (software team)
 
 - `tools/test-host.sh` runs the firmware logic tests on the computer, and
@@ -161,7 +214,8 @@ GPIO 17, MPU6050 SDA -> GPIO 21, SCL -> GPIO 22, common ground.
   mistakes are rejected. Run both before every commit; GitHub Actions runs
   them on every PR.
 - `tools/build.sh -p <port> -m` builds, flashes and shows the log
-  (macOS/Linux); add `-t` for the tracker.
+  (macOS/Linux); add `-t` for the tracker, `-o` for the offline two-product
+  machine.
 - `tools/sensor_lab.py` plots and records the tracker's motion sensor
   (tracker flashed with `MEASUREMENT_MODE 1`), to tune the alarm detection.
 - Test on a board with a test machine in a test institution (e.g. DEMO01 in
