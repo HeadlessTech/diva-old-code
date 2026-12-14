@@ -11,8 +11,8 @@
 #   All_in_One/src               the vending firmware's libraries
 #   Diva_GPS_Alarms_Tracker/src  the tracker's: the same PubSubClient and
 #                                patched SSLClient, plus TinyGPSPlus
-#   Diva_Cash_RFID_Offline_2_Product_120/src   the offline two-product machine's:
-#                                All_in_One's MultiButton and patched Rdm6300
+#   Diva_Cash_Offline_2_Product_120/src   the offline two-product machine's:
+#                                All_in_One's MultiButton
 #
 # One mechanical change is made to the copies: a library normally has its own
 # folder on the compiler's include path, so it may include its files from
@@ -27,8 +27,8 @@ VENDING=All_in_One/src
 VENDING_LIBS=(ArduinoJson MultiButton PubSubClient Rdm6300 SSLClient TinyGSM)
 TRACKER=Diva_GPS_Alarms_Tracker/src
 TRACKER_LIBS=(PubSubClient SSLClient TinyGPSPlus)
-OFFLINE=Diva_Cash_RFID_Offline_2_Product_120/src
-OFFLINE_LIBS=(MultiButton Rdm6300)  # copied from $VENDING, patches included
+OFFLINE=Diva_Cash_Offline_2_Product_120/src
+OFFLINE_LIBS=(MultiButton)  # copied from $VENDING
 
 for name in "${VENDING_LIBS[@]}" "${TRACKER_LIBS[@]}"; do
   [ -f "$LIBS/$name/library.properties" ] || { echo "missing library: $LIBS/$name" >&2; exit 1; }

@@ -17,14 +17,9 @@
 #include "i_SomethingWentWrong.h"
 #include "i_TimeOut.h"
 #include "i_SyncComplete.h"
-#if HAS_CASH
 #include "i_InsertTenTaka.h"
 #include "i_NoteProcessing.h"
 #include "i_NoteAccepted.h"
-#endif
-#if HAS_RFID
-#include "i_HoldRfid.h"
-#endif
 
 CompositeGraphics graphics(CompositeColorOutput::XRES, CompositeColorOutput::YRES);
 CompositeColorOutput composite(CompositeColorOutput::NTSC);
@@ -51,14 +46,9 @@ DIVA_IMAGE(refill_t, Refill);
 DIVA_IMAGE(somethingWentWrong_t, SomethingWentWrong);
 DIVA_IMAGE(timeOut_t, TimeOut);
 DIVA_IMAGE(restocked_t, SyncComplete);
-#if HAS_CASH
 DIVA_IMAGE(insertTenTaka_t, InsertTenTaka);
 DIVA_IMAGE(noteProcessing_t, NoteProcessing);
 DIVA_IMAGE(noteAccepted_t, NoteAccepted);
-#endif
-#if HAS_RFID
-DIVA_IMAGE(holdRfid_t, HoldRFID);
-#endif
 
 bool screenRowIsDrawn(int y) {
   return (y >= LOGO_Y && y < LOGO_Y + (int)HeadlessLogo::yres) ||

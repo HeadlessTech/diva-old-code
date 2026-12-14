@@ -1,10 +1,11 @@
-// Cash.h - the note acceptor, as on every Diva cash machine: GPIO 14 switches
-// it on, and it pulses GPIO 35 LOW for each note it takes: about 30 pulses for
-// a 10 Tk note. Both products cost one 10 Tk note.
+// Cash.h - the note acceptor, as on every Diva cash machine: NOTE_ACCEPTOR_ENABLE
+// switches it on, and it pulses NOTE_ACCEPTOR_PULSES LOW for each note it
+// takes: about 30 pulses for a 10 Tk note (pins: Layout.h). Both products cost
+// one 10 Tk note.
 #pragma once
 
-constexpr int NOTE_ACCEPTOR_ENABLE = 14;
-constexpr int NOTE_ACCEPTOR_PULSES = 35;  // no internal pull-up: the board has a resistor
+#include "Layout.h"
+
 constexpr int PULSES_PER_NOTE = 30;
 constexpr int PULSES_ACCEPTED = PULSES_PER_NOTE - 5;  // a little margin, as before
 

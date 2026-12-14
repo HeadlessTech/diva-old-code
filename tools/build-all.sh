@@ -2,7 +2,7 @@
 # Builds the firmwares for a set of real machine configurations and checks
 # that config.h mistakes stop the build with the right message: the vending
 # firmware (All_in_One), the GPS and alarm tracker (Diva_GPS_Alarms_Tracker)
-# and the offline two-product machine (Diva_Cash_RFID_Offline_2_Product_120).
+# and the offline two-product machine (Diva_Cash_Offline_2_Product_120).
 # Run after every change, before testing on a board:
 #
 #   tools/build-all.sh            all builds and checks
@@ -44,13 +44,11 @@ tracker() {
 EOF
 }
 
-# offline CASH RFID PANTY_PER_COLUMN BELT_PER_COLUMN
+# offline PANTY_PER_COLUMN BELT_PER_COLUMN
 offline() {
   cat <<EOF
-#define HAS_CASH $1
-#define HAS_RFID $2
-#define PANTY_PER_COLUMN $3
-#define BELT_PER_COLUMN $4
+#define PANTY_PER_COLUMN $1
+#define BELT_PER_COLUMN $2
 EOF
 }
 
@@ -141,17 +139,16 @@ rejects tracker-without-wifi "WIFI_SSID is empty" "$(tracker DEMO01 "" 0)"
 rejects tracker-bad-mode "MEASUREMENT_MODE must be 0" "$(tracker DEMO01 "Diva" 2)"
 rejects tracker-old-setting "Old setting found" "$({ tracker DEMO01 "Diva" 0; echo "#define DIVA_DEVELOPMENT 1"; })"
 
-echo "== offline two-product machine (Diva_Cash_RFID_Offline_2_Product_120)"
-SKETCH=Diva_Cash_RFID_Offline_2_Product_120
-build offline-cash "$(offline 1 0 20 15)"
+echo "== offline two-product machine (Diva_Cash_Offline_2_Product_120)"
+SKETCH=Diva_Cash_Offline_2_Product_120
+build offline-20-15 "$(offline 20 15)"
 if [ $QUICK = 0 ]; then
-  build offline-card "$(offline 0 1 20 20)"
-  build offline-cash-card "$(offline 1 1 15 15)"
+  build offline-15-20 "$(offline 15 20)"
 fi
-rejects offline-no-payment "no payment installed" "$(offline 0 0 20 15)"
-rejects offline-missing-setting "PANTY_PER_COLUMN and BELT_PER_COLUMN must both be there" "$(offline 1 0 20 15 | grep -v BELT_PER_COLUMN)"
-rejects offline-module-not-0-or-1 "must each be 1 (installed) or 0" "$(offline 2 0 20 15)"
-rejects offline-bad-per-column "BELT_PER_COLUMN must be between 5 and 40" "$(offline 1 0 20 150)"
+rejects offline-missing-setting "PANTY_PER_COLUMN and BELT_PER_COLUMN must both be there" "$(offline 20 15 | grep -v BELT_PER_COLUMN)"
+rejects offline-panty-not-15-or-20 "PANTY_PER_COLUMN must be 15 or 20" "$(offline 18 15)"
+rejects offline-belt-not-15-or-20 "BELT_PER_COLUMN must be 15 or 20" "$(offline 20 150)"
+rejects offline-card-setting "takes cash only" "$({ offline 20 15; echo "#define HAS_RFID 1"; })"
 
 echo "== shared files are the same in every firmware"
 if tools/check-shared.sh >/dev/null; then ok "shared files"; else bad "shared files differ (tools/check-shared.sh)"; fi

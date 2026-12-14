@@ -1,12 +1,12 @@
 // Host test for the stock count of the offline two-product machine
-// (Diva_Cash_RFID_Offline_2_Product_120/Stock.h): columns emptied in order, the
+// (Diva_Cash_Offline_2_Product_120/Stock.h): columns emptied in order, the
 // count kept across a power cut, and a saved count that doesn't fit the
 // settings never taken as stock.
 //
 // Run with tools/test-host.sh.
 #include <cstdio>
 
-#include "../../Diva_Cash_RFID_Offline_2_Product_120/Stock.h"
+#include "../../Diva_Cash_Offline_2_Product_120/Stock.h"
 
 static int passed = 0, failed = 0;
 #define CHECK(cond, what)                                   \
@@ -27,7 +27,7 @@ static Stock reload(const char* key, uint16_t columns, uint16_t perColumn, bool&
 }
 
 int main() {
-  std::printf("== stock count (Diva_Cash_RFID_Offline_2_Product_120/Stock.h)\n");
+  std::printf("== stock count (Diva_Cash_Offline_2_Product_120/Stock.h)\n");
   Preferences nvs;
   nvs.begin("stock");
   bool usable = true;

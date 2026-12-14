@@ -5,8 +5,8 @@
 #  - the GPS and alarm tracker (Diva_GPS_Alarms_Tracker) connects the same
 #    way: the same broker login, CA certificates, Wi-Fi code and TLS/MQTT
 #    libraries
-#  - the offline two-product machine (Diva_Cash_RFID_Offline_2_Product_120) uses
-#    the same display driver, button and card reader libraries and images
+#  - the offline two-product machine (Diva_Cash_Offline_2_Product_120) uses
+#    the same display driver, button library and images
 # This fails when a copy differs, e.g. after a password or CA change made in
 # only one folder. Edit All_in_One's copy, then copy it over.
 set -uo pipefail
@@ -30,10 +30,10 @@ same() {  # folder, paths that must be identical to All_in_One's
 
 same Diva_GPS_Alarms_Tracker broker.h IoT_Root_CA.h WifiClient.h src/PubSubClient src/SSLClient
 
-same Diva_Cash_RFID_Offline_2_Product_120 \
+same Diva_Cash_Offline_2_Product_120 \
   display_Color.cpp display_Color.h display_CompositeColorOutput.h display_CompositeGraphics.h display_Image.h \
-  src/MultiButton src/Rdm6300 \
+  src/MultiButton \
   i_HeadlessLogo.h i_Welcome.h i_CashOnly.h i_Dispensing.h i_CollectProduct.h i_Refill.h \
-  i_SomethingWentWrong.h i_InsertTenTaka.h i_NoteProcessing.h i_NoteAccepted.h i_HoldRfid.h
+  i_SomethingWentWrong.h i_InsertTenTaka.h i_NoteProcessing.h i_NoteAccepted.h
 
 exit $status
