@@ -41,14 +41,14 @@ a machine. Never change the message formats without the matching VMS change.
 |---|---|---|
 | `All_in_One/` | Vending firmware 2.0 for every live machine: standard 20/40/60/120/160 and the two-group 160 (BELT/PANTY). Card, bKash and cash over MQTT to the VMS. | **Current and polished.** Running on field machines. All work on vending goes here. Built and host-tested by CI. |
 | `Diva_GPS_Alarms_Tracker/` | Firmware 1.0 of the optional second ESP32 in a machine: GPS receiver + MPU6050 accelerometer, sends positions and vandalism alarms over Wi-Fi. | **Current, in progress.** Connection and GPS work (board-tested). Alarm detection is untuned and too sensitive: don't enable alarms for a real site until it is tuned from recordings. Built by CI. |
-| `Diva_Cash_RFID_Offline_2_Product_120/` | Offline firmware 1.0 for the 120 cabinet with two products: PANTY in the top row (columns 1-2), BELT in rows 2-3 (columns 3-4, two springs per piece). Button, then a 10 Tk note or any card; stock counted on the board. | **Current, new.** Built and host-tested by CI; needs its first board test. See [Offline two-product machine](#offline-two-product-machine). |
+| `Diva_Cash_Offline_2_Product_120/` | Offline cash firmware 1.0 for the 120 cabinet with two products: PANTY in the top row (columns 1-2), BELT in rows 2-3 (columns 3-4, two springs per piece). Button, then a 10 Tk note; stock counted on the board. Wired like the `DIva_CASH_160_Weird_15` board. | **Current, new.** Built and host-tested by CI; needs its first board test. See [Offline two-product machine](#offline-two-product-machine). |
 | `tools/` | Build, flash, test and library scripts, and `sensor_lab.py` (tracker sensor recordings). | Current. |
 | `tests/host/` | Firmware logic tests that run on the computer, with small ESP32 stand-ins in `stubs/`. | Current. Run by CI. |
 | `.github/workflows/firmware.yml` | CI: ShellCheck, host tests, `tools/build-all.sh`. | Current. |
 | `build/` | Build output (gitignored): `build-all/`, `host-tests/`, and `hwtest/` bench builds with real machine IDs and Wi-Fi. | Local only. |
 | `All_in_One_Weird/` | The two-group 160 firmware on AWS IoT. | **Deprecated.** Building it stops with an `#error` (see its `DEPRECATED.md`). Everything it did is in `All_in_One` (`TYPE_TWO_GROUP_160`). Reference only. |
 | `DIva_CASH_160/` | Standalone cash machine: push the button, insert ten-taka notes, one pad. No network. Composite display, round-robin columns counted in EEPROM, `totalColumn 1` as committed. | **Legacy, untouched.** Not built by CI. Own pin table (switches 21/19/18/13 with columns 3-4 on 18 and 5-8 on 13). |
-| `DIva_CASH_160_Weird/` | Standalone cash machine with two product types: LARGE in columns 1-2 (two motors per column, top button GPIO 34) and NORMAL in columns 3-6 (button GPIO 39), 20 per column, two reset buttons (36, 5), stock per type in EEPROM. Limit switches 5-6 on GPIO 16/17. No network. | **Legacy, untouched.** Not built by CI. |
+| `DIva_CASH_160_Weird/` | Standalone cash machine with two product types: LARGE in columns 1-2 (two motors per column, button GPIO 39) and NORMAL in columns 3-6 (button GPIO 34), 20 per column, two reset buttons (36 NORMAL, 5 LARGE; held 1.75 s), stock per type in EEPROM. Limit switches 5-6 on GPIO 16/17. No network. | **Legacy, untouched.** Not built by CI. |
 | `Diva_CASH_160_Weird_15/` | Same as `DIva_CASH_160_Weird`, except LARGE columns hold 15 pads. | **Legacy, untouched.** Not built by CI. |
 | `DIva_CASH_keypad/` | Standalone cash machine, 3 columns, plus an admin keypad (PCF8574) and OLED: PIN-gated free dispense, PIN change with `*6969#`. Has its own `README.md`. | **Legacy, untouched.** Not built by CI. Motors 23/4/2, switches 19/18/13. |
 | `Diva_Keypad/` | PIN-only machine (no cash, no button, OLED only), 160 = 8 columns, derived from `DIva_CASH_keypad`. Has its own `README.md`. | **Legacy.** Not built by CI. As committed, `#define TEST 1` is on (1 pad per column): comment it out before a real flash. |
@@ -391,53 +391,63 @@ AntiTheftDetector.*           MPU6050 at 100 Hz in its own task (priority 2): ca
 
 ## Offline two-product machine
 
-`Diva_Cash_RFID_Offline_2_Product_120/` is a separate firmware, not an
-`All_in_One` type: no network, so none of the server contract applies. It
-replaces what `DIva_CASH_160_Weird(_15)` did for a new cabinet, built from
-`All_in_One`'s parts instead of the legacy sketch: the memory-light display
-(`display_*` files and images are All_in_One's, checked identical by
-`tools/check-shared.sh`), the vendored MultiButton and patched Rdm6300, motors
-off first thing in `setup()`, and the turn check with `Turn:` log lines.
+`Diva_Cash_Offline_2_Product_120/` is a separate firmware, not an
+`All_in_One` type: cash only, no network, so none of the server contract
+applies. It does what `DIva_CASH_160_Weird(_15)` did, for the 120 cabinet,
+built from `All_in_One`'s parts instead of the legacy sketch: the
+memory-light display (`display_*` files and images are All_in_One's, checked
+identical by `tools/check-shared.sh`), the vendored MultiButton, motors off
+first thing in `setup()`, and the turn check with `Turn:` log lines.
 
 ```
-Diva_Cash_RFID_Offline_2_Product_120.ino   setup(), loop(): restock and product buttons, waitForPayment(), dispense()
-config.h, config_check.h      HAS_CASH, HAS_RFID, PANTY_PER_COLUMN, BELT_PER_COLUMN (5-40)
-Layout.h                      the wiring: columns (motors + limit switches) and products (columns, buttons)
+Diva_Cash_Offline_2_Product_120.ino   setup(), loop(): restock and product buttons, waitForNote(), dispense()
+config.h, config_check.h      PANTY_PER_COLUMN, BELT_PER_COLUMN: 15 or 20 (old HAS_* / MACHINE_ID settings refused)
+Layout.h                      every pin: columns (motors + limit switches), products (columns, buttons), cash acceptor
 Stock.h                       stock per product, saved in NVS (host test: tests/host/offline_stock_test.cpp)
 Motors.h                      runColumn(): one motor or two together, turn check, Turn: lines
-Cash.h                        note acceptor: 35 = pulses, 14 = enable; a note counts at 25 of ~30 pulses
+Cash.h                        note acceptor: a note counts at 25 of ~30 pulses
 display.h                     the screens this machine uses (all existing images)
 ```
 
 | Column | Product | Motors | Limit switches |
 |---|---|---|---|
-| 1, 2 | PANTY (top row), button 39, restock 36 | 23; 22 | 21 (shared by 1 and 2) |
-| 3 | BELT (row 2), button 34, restock 26 | 4 + 2 together | 19, 18 |
-| 4 | BELT (row 3) | 32 + 33 together | 13, 27 |
+| 1, 2 | PANTY (top row), button 34, restock 36 | 23; 22 | 21 (shared by 1 and 2) |
+| 3 | BELT (row 2), button 39, restock 5 | 4 + 2 together | 19, 18 |
+| 4 | BELT (row 3) | 32 + 33 together | 13, 16 |
 
-Card reader on GPIO 5, video on 25. Pins 34, 35, 36 and 39 need the board's pull-up resistors.
+Cash acceptor 35 (pulses) and 14 (enable), as on every cash machine; video on
+25. Pins 34, 35, 36 and 39 need the board's pull-up resistors. The wiring is
+the hardware team's "GNB machine pin out and product style" document, the
+same board conventions as `DIva_CASH_160_Weird_15` (restock 36/5, a limit
+switch on 16, the single-spring product's button on 34). `Layout.h` refuses,
+at build time, a column or button on a cash acceptor pin.
 
-- **Flow:** a product button (any press: `isClick()`, on press) -> sold out:
-  "refill" 3 s; else payment: cash 60 s, card only 15 s, both: the two
-  screens alternate. Once a note's pulses start, only pulses are counted
+- **Buttons** (as on the earlier cash machines): a product button selects at
+  once, on press (`isClick()`), however long it is held. A restock button
+  acts only when held 3 s (`isLongClick()` with a 3 s long-press time,
+  reported while still held, as `DIva_CASH_160` and the other cash sketches
+  do; Weird used 1.75 s); a shorter press does nothing.
+- **Flow:** product button -> sold out: "refill" 3 s; else the note acceptor
+  is on for 60 s. Once a note's pulses start, only pulses are counted
   (`pulseIn` misses a pulse already under way); pulses that stop before 25
   give up after 5 s and log `Note not counted`. Then one piece.
 - **Stock:** each product's columns are emptied in order. A piece is saved
   as taken before the motors run (a power cut mid-turn costs one piece of
   the count, never a paid sale from an empty column) and given back if the
   turn fails: "something went wrong", the note is kept, and the next sale
-  tries the same column. The restock
-  button (any press, inside the machine) marks the product full. No saved
-  count, or one saved with other `*_PER_COLUMN`, loads as **empty**, so a
-  machine never sells from columns it only believes are full.
-- **Decided with the user:** one piece per 10 Tk note, both products; no
-  long presses; existing images only.
+  tries the same column. Restock marks the product full. No saved count, or
+  one saved with other `*_PER_COLUMN`, loads as **empty**, so a machine
+  never sells from columns it only believes are full.
+- **Decided with the user:** cash only (an earlier card + cash folder,
+  `Diva_Cash_RFID_Offline_2_Product_120`, is in git history); one piece per
+  10 Tk note, both products; 15 or 20 per column; restock held 3 s;
+  existing images only.
 - **Another layout** (a request for a different cabinet or product mix,
   e.g. a 160): a copy of this folder with its own `Layout.h`, `config.h` and
-  folder name (e.g. `Diva_Cash_RFID_Offline_2_Product_160`), so production
-  can't flash the wrong wiring; keep every other file identical (add the
-  folder to `tools/check-shared.sh`). `Layout.h` is the only place that knows
-  the wiring; this folder's is the 120 cabinet's.
+  folder name (e.g. `Diva_Cash_Offline_2_Product_160`), so production can't
+  flash the wrong wiring; keep every other file identical (add the folder to
+  `tools/check-shared.sh`). `Layout.h` is the only place that knows the
+  wiring; this folder's is the 120 cabinet's.
 
 ## Open questions (hardware team)
 

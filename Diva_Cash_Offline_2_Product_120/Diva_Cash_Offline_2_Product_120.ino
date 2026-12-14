@@ -1,8 +1,8 @@
-// Diva offline two-product machine (120 cabinet): PANTY in the top row
-// (columns 1-2, one spring each), BELT in rows 2 and 3 (columns 3-4, two
+// Diva offline cash machine with two products (120 cabinet): PANTY in the top
+// row (columns 1-2, one spring each), BELT in rows 2 and 3 (columns 3-4, two
 // springs per piece). The customer presses a product's button, then inserts a
-// 10 Tk note or taps a card, and gets one piece. No network: stock is counted
-// here, and each product has a restock button inside the machine.
+// 10 Tk note, and gets one piece. No network: stock is counted here, and each
+// product has a restock button inside the machine (held 3 s).
 // Per-machine settings: config.h. Wiring: Layout.h.
 #include "config.h"
 #include "config_check.h"
@@ -10,33 +10,31 @@
 
 #include <Preferences.h>
 #include "src/MultiButton/PinButton.h"
-#if HAS_RFID
-#include "src/Rdm6300/rdm6300.h"
-Rdm6300 rdm6300;
-constexpr int RFID_RX_PIN = 5;
-// A card held at the reader counts once, until it was away this long.
-constexpr unsigned long RFID_TAG_TIMEOUT_MS = 5000UL;
-#endif
 
 #include "Layout.h"
 #include "Stock.h"
 #include "Motors.h"
-#if HAS_CASH
 #include "Cash.h"
-#endif
 #include "display.h"
 
-// After a button press: how long the customer has to pay. With cash as in the
-// other cash machines (60 s); card only as on the two-group machine (15 s).
-constexpr unsigned long PAYMENT_TIMEOUT_MS = HAS_CASH ? 60000UL : 15000UL;
+// After a button press: how long the customer has to insert a note, as on the
+// other cash machines.
+constexpr unsigned long PAYMENT_TIMEOUT_MS = 60000UL;
 // A note whose pulses stop before PULSES_ACCEPTED isn't counted after this.
 constexpr unsigned long NOTE_GAP_TIMEOUT_MS = 5000UL;
 constexpr unsigned long MESSAGE_MS = 3000UL;  // error and result screens
 
-// A press of any length counts (isClick(): as soon as the button goes down).
+// Product buttons: a press selects the product at once (isClick(): as soon as
+// the button goes down), however long it is held.
 PinButton productButton[PRODUCT_COUNT] = {PinButton(PRODUCTS[0].button), PinButton(PRODUCTS[1].button)};
-PinButton restockButton[PRODUCT_COUNT] = {PinButton(PRODUCTS[0].restockButton),
-                                          PinButton(PRODUCTS[1].restockButton)};
+
+// Restock buttons: only a 3 s hold restocks (isLongClick(), reported while the
+// button is still held); a shorter press does nothing. As on the other cash
+// machines, so a bump while refilling can't mark a product full.
+constexpr int RESTOCK_HOLD_MS = 3000;
+const MultiButtonConfig restockConfig = {20, 250, RESTOCK_HOLD_MS};  // debounce, (unused), long press
+PinButton restockButton[PRODUCT_COUNT] = {PinButton(PRODUCTS[0].restockButton, &restockConfig),
+                                          PinButton(PRODUCTS[1].restockButton, &restockConfig)};
 
 Preferences stockNvs;
 Stock stock[PRODUCT_COUNT];
@@ -56,37 +54,11 @@ void restock(int p) {
   delay(2000U);
 }
 
-#if HAS_RFID
-// Drops card reads queued while the customer wasn't asked for a card.
-void flushRfidReader() {
-  for (uint8_t i = 0; i < 4; i++) {
-    rdm6300.get_new_tag_id();
-    delay(5U);
-  }
-}
-#endif
-
-void showPaymentScreen() {
-#if HAS_CASH && HAS_RFID
-  // both ways to pay, one screen after the other
-  if ((millis() / 2000UL) % 2 == 0) showImage(insertTenTaka_t);
-  else showImage(holdRfid_t);
-#elif HAS_CASH
-  showImage(insertTenTaka_t);
-#else
-  showImage(holdRfid_t);
-#endif
-}
-
-// Waits for one 10 Tk note or (offline) any card. Returns whether it was paid.
-bool waitForPayment() {
-#if HAS_RFID
-  flushRfidReader();
-#endif
-#if HAS_CASH
+// Waits for one 10 Tk note. Returns whether it was paid.
+bool waitForNote() {
   cashAcceptorOn();
   Serial.println("Accepting a note");
-#endif
+  showImage(insertTenTaka_t);
   int pulses = 0;
   unsigned long lastActivityAt = millis();
 
@@ -94,10 +66,8 @@ bool waitForPayment() {
     const unsigned long now = millis();
     if (pulses == 0 && now - lastActivityAt > PAYMENT_TIMEOUT_MS) break;
     if (pulses > 0 && now - lastActivityAt > NOTE_GAP_TIMEOUT_MS) break;
-    if (pulses == 0) showPaymentScreen();
 
-#if HAS_CASH
-    // Once a note is coming, only count its pulses (nothing else in between).
+    // Nothing else runs between the pulses of a note.
     if (cashPulse(pulses == 0 ? 200000UL : 1000000UL)) {
       if (pulses == 0) showImage(noteProcessing_t);
       pulses++;
@@ -109,32 +79,13 @@ bool waitForPayment() {
         delay(600U);
         return true;
       }
-      continue;
     }
-#else
-    delay(20U);
-#endif
-
-#if HAS_RFID
-    if (pulses == 0) {
-      const uint32_t tag = rdm6300.get_new_tag_id();
-      if (tag != 0) {
-#if HAS_CASH
-        cashAcceptorOff();
-#endif
-        Serial.printf("Card: %u\n", (unsigned)tag);
-        return true;
-      }
-    }
-#endif
   }
 
-#if HAS_CASH
   cashAcceptorOff();
   if (pulses > 0) {
     Serial.printf("Note not counted: %d pulses (%d needed)\n", pulses, PULSES_ACCEPTED);
   }
-#endif
   Serial.println("No payment: time out");
   showImage(timeOut_t);
   delay(2000U);
@@ -174,10 +125,7 @@ void sell(int p) {
     delay(MESSAGE_MS);
     return;
   }
-  if (waitForPayment()) dispense(p);
-#if HAS_RFID
-  flushRfidReader();
-#endif
+  if (waitForNote()) dispense(p);
 }
 
 void setup() {
@@ -193,8 +141,7 @@ void setup() {
   Serial.println();
   Serial.println("========================================");
   Serial.printf("Firmware:      %s\n", FW_VERSION);
-  Serial.println("Machine:       offline, two products");
-  Serial.printf("Payment:       cash %s, card %s\n", HAS_CASH ? "yes" : "no", HAS_RFID ? "yes" : "no");
+  Serial.println("Machine:       offline cash, two products");
   for (const Product& product : PRODUCTS) {
     Serial.printf("%-6s         columns %d-%d, %d per column, button %d, restock %d\n", product.name,
                   product.firstColumn + 1, product.firstColumn + product.columnCount, product.perColumn,
@@ -206,9 +153,7 @@ void setup() {
   for (const Column& c : COLUMNS) {
     for (int i = 0; i < c.motorCount; i++) pinMode(c.limitSwitches[i], INPUT_PULLUP);
   }
-#if HAS_CASH
   cashInit();
-#endif
 
   displayInit();
   showImage(welcome_t);
@@ -219,16 +164,12 @@ void setup() {
     bool usable = false;
     stock[p] = loadStock(stockNvs, PRODUCTS[p].name, PRODUCTS[p].columnCount, PRODUCTS[p].perColumn, usable);
     if (!usable) {
-      Serial.printf("%s: no saved stock for this setting: fill it and press its restock button\n",
+      Serial.printf("%s: no saved stock for this setting: fill it, hold its restock button 3 s\n",
                     PRODUCTS[p].name);
     }
     printStock(p);
   }
 
-#if HAS_RFID
-  rdm6300.begin(RFID_RX_PIN);
-  rdm6300.set_tag_timeout(RFID_TAG_TIMEOUT_MS);
-#endif
   Serial.printf("Free heap: %u\n", (unsigned)ESP.getFreeHeap());
   Serial.println("Now we loop.");
 }
@@ -240,7 +181,7 @@ void loop() {
   }
 
   for (int p = 0; p < PRODUCT_COUNT; p++) {
-    if (restockButton[p].isClick()) {
+    if (restockButton[p].isLongClick()) {
       restock(p);
       return;
     }
