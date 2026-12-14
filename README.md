@@ -11,7 +11,7 @@ machines have: it sends the machine's GPS position and vandalism alarms
 over Wi-Fi (see [Flashing a tracker](#flashing-a-tracker)).
 
 **`Diva_Cash_RFID_Offline_2_Product_120`** is for the offline 120 machine with two
-products, PANTY and BELT, paid with a 10 Tk note or a card (see
+products, PANTY and BELT, paid with a 10 Tk note (see
 [Flashing an offline two-product machine](#flashing-an-offline-two-product-machine)).
 
 The other folders are older standalone firmwares (cash, keypad, push
@@ -162,15 +162,15 @@ GPIO 17, MPU6050 SDA -> GPIO 21, SCL -> GPIO 22, common ground.
 
 The 120 cabinet with two products and no network: **PANTY** in the top row
 (columns 1 and 2), **BELT** in rows 2 and 3 (columns 3 and 4, two springs per
-piece). The customer presses the product's button, then inserts a 10 Tk note
-(or taps a card) and gets one piece. Without a network the machine counts its
+piece). The customer presses the product's button, then inserts a 10 Tk note and
+gets one piece. Without a network the machine counts its
 own stock, and each product has a restock button inside the machine.
 
 1. **Edit `Diva_Cash_RFID_Offline_2_Product_120/config.h`:**
 
    | Setting | What to put |
    |---|---|
-   | `HAS_CASH`, `HAS_RFID` | `1` if the machine has the note acceptor / card reader, `0` if not. Offline, **any** card dispenses. |
+   | `HAS_CASH`, `HAS_RFID` | `HAS_CASH 1`, `HAS_RFID 0` (as committed). This machine's wiring uses the card reader's pin for a restock button, so the build refuses `HAS_RFID 1`. |
    | `PANTY_PER_COLUMN`, `BELT_PER_COLUMN` | pieces in a full column of that product, e.g. `20` or `15` |
 
 2. **Switch the machine's power off** (see [Flashing a machine](#flashing-a-machine)),
@@ -181,8 +181,8 @@ own stock, and each product has a restock button inside the machine.
    ```
    Firmware:      1.0.0 OFF2P Dec 13 2026 10:15:00
    Payment:       cash yes, card no
-   PANTY          columns 1-2, 20 per column, button 39, restock 36
-   BELT           columns 3-4, 15 per column, button 34, restock 26
+   PANTY          columns 1-2, 20 per column, button 34, restock 36
+   BELT           columns 3-4, 15 per column, button 39, restock 5
    ...
    PANTY: no saved stock for this setting: fill it and press its restock button
    ```

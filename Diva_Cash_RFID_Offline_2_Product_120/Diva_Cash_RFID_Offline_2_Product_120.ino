@@ -12,8 +12,7 @@
 #include "src/MultiButton/PinButton.h"
 #if HAS_RFID
 #include "src/Rdm6300/rdm6300.h"
-Rdm6300 rdm6300;
-constexpr int RFID_RX_PIN = 5;
+Rdm6300 rdm6300;  // on RFID_RX_PIN (Layout.h)
 // A card held at the reader counts once, until it was away this long.
 constexpr unsigned long RFID_TAG_TIMEOUT_MS = 5000UL;
 #endif

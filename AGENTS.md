@@ -41,14 +41,14 @@ a machine. Never change the message formats without the matching VMS change.
 |---|---|---|
 | `All_in_One/` | Vending firmware 2.0 for every live machine: standard 20/40/60/120/160 and the two-group 160 (BELT/PANTY). Card, bKash and cash over MQTT to the VMS. | **Current and polished.** Running on field machines. All work on vending goes here. Built and host-tested by CI. |
 | `Diva_GPS_Alarms_Tracker/` | Firmware 1.0 of the optional second ESP32 in a machine: GPS receiver + MPU6050 accelerometer, sends positions and vandalism alarms over Wi-Fi. | **Current, in progress.** Connection and GPS work (board-tested). Alarm detection is untuned and too sensitive: don't enable alarms for a real site until it is tuned from recordings. Built by CI. |
-| `Diva_Cash_RFID_Offline_2_Product_120/` | Offline firmware 1.0 for the 120 cabinet with two products: PANTY in the top row (columns 1-2), BELT in rows 2-3 (columns 3-4, two springs per piece). Button, then a 10 Tk note or any card; stock counted on the board. | **Current, new.** Built and host-tested by CI; needs its first board test. See [Offline two-product machine](#offline-two-product-machine). |
+| `Diva_Cash_RFID_Offline_2_Product_120/` | Offline firmware 1.0 for the 120 cabinet with two products: PANTY in the top row (columns 1-2), BELT in rows 2-3 (columns 3-4, two springs per piece). Button, then a 10 Tk note; stock counted on the board. Wired like the `DIva_CASH_160_Weird_15` board. | **Current, new.** Built and host-tested by CI; needs its first board test. See [Offline two-product machine](#offline-two-product-machine). |
 | `tools/` | Build, flash, test and library scripts, and `sensor_lab.py` (tracker sensor recordings). | Current. |
 | `tests/host/` | Firmware logic tests that run on the computer, with small ESP32 stand-ins in `stubs/`. | Current. Run by CI. |
 | `.github/workflows/firmware.yml` | CI: ShellCheck, host tests, `tools/build-all.sh`. | Current. |
 | `build/` | Build output (gitignored): `build-all/`, `host-tests/`, and `hwtest/` bench builds with real machine IDs and Wi-Fi. | Local only. |
 | `All_in_One_Weird/` | The two-group 160 firmware on AWS IoT. | **Deprecated.** Building it stops with an `#error` (see its `DEPRECATED.md`). Everything it did is in `All_in_One` (`TYPE_TWO_GROUP_160`). Reference only. |
 | `DIva_CASH_160/` | Standalone cash machine: push the button, insert ten-taka notes, one pad. No network. Composite display, round-robin columns counted in EEPROM, `totalColumn 1` as committed. | **Legacy, untouched.** Not built by CI. Own pin table (switches 21/19/18/13 with columns 3-4 on 18 and 5-8 on 13). |
-| `DIva_CASH_160_Weird/` | Standalone cash machine with two product types: LARGE in columns 1-2 (two motors per column, top button GPIO 34) and NORMAL in columns 3-6 (button GPIO 39), 20 per column, two reset buttons (36, 5), stock per type in EEPROM. Limit switches 5-6 on GPIO 16/17. No network. | **Legacy, untouched.** Not built by CI. |
+| `DIva_CASH_160_Weird/` | Standalone cash machine with two product types: LARGE in columns 1-2 (two motors per column, button GPIO 39) and NORMAL in columns 3-6 (button GPIO 34), 20 per column, two reset buttons (36 NORMAL, 5 LARGE; long press), stock per type in EEPROM. Limit switches 5-6 on GPIO 16/17. No network. | **Legacy, untouched.** Not built by CI. |
 | `Diva_CASH_160_Weird_15/` | Same as `DIva_CASH_160_Weird`, except LARGE columns hold 15 pads. | **Legacy, untouched.** Not built by CI. |
 | `DIva_CASH_keypad/` | Standalone cash machine, 3 columns, plus an admin keypad (PCF8574) and OLED: PIN-gated free dispense, PIN change with `*6969#`. Has its own `README.md`. | **Legacy, untouched.** Not built by CI. Motors 23/4/2, switches 19/18/13. |
 | `Diva_Keypad/` | PIN-only machine (no cash, no button, OLED only), 160 = 8 columns, derived from `DIva_CASH_keypad`. Has its own `README.md`. | **Legacy.** Not built by CI. As committed, `#define TEST 1` is on (1 pad per column): comment it out before a real flash. |
@@ -402,7 +402,7 @@ off first thing in `setup()`, and the turn check with `Turn:` log lines.
 ```
 Diva_Cash_RFID_Offline_2_Product_120.ino   setup(), loop(): restock and product buttons, waitForPayment(), dispense()
 config.h, config_check.h      HAS_CASH, HAS_RFID, PANTY_PER_COLUMN, BELT_PER_COLUMN (5-40)
-Layout.h                      the wiring: columns (motors + limit switches) and products (columns, buttons)
+Layout.h                      every pin: columns (motors + limit switches), products (columns, buttons), cash, card
 Stock.h                       stock per product, saved in NVS (host test: tests/host/offline_stock_test.cpp)
 Motors.h                      runColumn(): one motor or two together, turn check, Turn: lines
 Cash.h                        note acceptor: 35 = pulses, 14 = enable; a note counts at 25 of ~30 pulses
@@ -411,11 +411,20 @@ display.h                     the screens this machine uses (all existing images
 
 | Column | Product | Motors | Limit switches |
 |---|---|---|---|
-| 1, 2 | PANTY (top row), button 39, restock 36 | 23; 22 | 21 (shared by 1 and 2) |
-| 3 | BELT (row 2), button 34, restock 26 | 4 + 2 together | 19, 18 |
-| 4 | BELT (row 3) | 32 + 33 together | 13, 27 |
+| 1, 2 | PANTY (top row), button 34, restock 36 | 23; 22 | 21 (shared by 1 and 2) |
+| 3 | BELT (row 2), button 39, restock 5 | 4 + 2 together | 19, 18 |
+| 4 | BELT (row 3) | 32 + 33 together | 13, 16 |
 
-Card reader on GPIO 5, video on 25. Pins 34, 35, 36 and 39 need the board's pull-up resistors.
+Cash acceptor 35 (pulses) and 14 (enable), video on 25. Pins 34, 35, 36 and
+39 need the board's pull-up resistors. The wiring is the hardware team's "GNB
+machine" pin-out, the same board conventions as `DIva_CASH_160_Weird_15`
+(restock 36/5, a limit switch on 16, single-spring product on 34). Every pin
+is in `Layout.h`, which also refuses, at build time, a cash acceptor or card
+reader pin that the wiring already uses: here GPIO 5 (card reader on
+All_in_One) is the BELT restock button, so `HAS_RFID 1` doesn't build. The
+card code stays for a machine wired with a free GPIO 5 (the PDF plan for the
+card version had restock 26 and limit switch 27); it isn't built by CI until
+such a layout exists.
 
 - **Flow:** a product button (any press: `isClick()`, on press) -> sold out:
   "refill" 3 s; else payment: cash 60 s, card only 15 s, both: the two

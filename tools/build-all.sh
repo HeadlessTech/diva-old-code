@@ -145,9 +145,11 @@ echo "== offline two-product machine (Diva_Cash_RFID_Offline_2_Product_120)"
 SKETCH=Diva_Cash_RFID_Offline_2_Product_120
 build offline-cash "$(offline 1 0 20 15)"
 if [ $QUICK = 0 ]; then
-  build offline-card "$(offline 0 1 20 20)"
-  build offline-cash-card "$(offline 1 1 15 15)"
+  build offline-cash-20-20 "$(offline 1 0 20 20)"
 fi
+# its wiring uses GPIO 5, the card reader's pin, for a restock button
+rejects offline-card "HAS_RFID 1 doesn't fit this machine" "$(offline 0 1 20 15)"
+rejects offline-cash-card "HAS_RFID 1 doesn't fit this machine" "$(offline 1 1 20 15)"
 rejects offline-no-payment "no payment installed" "$(offline 0 0 20 15)"
 rejects offline-missing-setting "PANTY_PER_COLUMN and BELT_PER_COLUMN must both be there" "$(offline 1 0 20 15 | grep -v BELT_PER_COLUMN)"
 rejects offline-module-not-0-or-1 "must each be 1 (installed) or 0" "$(offline 2 0 20 15)"
